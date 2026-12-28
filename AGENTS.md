@@ -1,0 +1,11 @@
+# Shuttle Grounds
+
+- Run the game with `npm start` and run the badminton rules checks with `npm test`.
+- The browser renders the original Three.js campus in `public/world.js` and handles controls and solo play in `public/game.js`.
+- `server.js` manages WebSocket rooms, teams, NPCs, competitions and races.
+- Keep scoring, service, AI, and shuttle simulation in `public/match.js` so solo and multiplayer use the same rules.
+- Competitions and finals require ten qualifying match wins from coach practice or friendly human-player matches; NPC team slots are available in qualified competitions.
+- Preserve the agreed keyboard, pointer, and touchscreen controls.
+- `public/campus.js` defines island boundaries, gate access, dedicated dorms, vending locations, seating coordinates and playground interfaces; `public/playground.js` defines shared adventure park paths, and activity energy rules; `public/race.js` and `public/obstacles.js` define fixed competition lanes.
+- `public/audio.js` plays generated music and deduplicated match audio events, including racket hits and rally feedback.
+- `public/inventory.js` owns the five-slot inventory, permanent racket, credit-card purchase requirement and pickup/drop rules; `public/collision.js` shares solid-object collision between client and server.

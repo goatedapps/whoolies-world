@@ -1,0 +1,183 @@
+const CLIPS = {
+  hit: "/audio/racket-hit.wav",
+  win: "/audio/nice-shot.wav",
+  miss: "/audio/try-again.wav",
+  cheer: "/audio/crowd-cheer.wav",
+  eat: "/audio/eating-crunch.mp3",
+  drink: "/audio/drinking-slurp.mp3",
+};
+
+const preferences = () => {
+  try {
+    return (
+      JSON.parse(localStorage.getItem("shuttle.audio")) || {
+        effects: true,
+        music: true,
+      }
+    );
+  } catch {
+    return { effects: true, music: true };
+  }
+};
+
+export function createGameAudio(effectsButton, musicButton) {
+  const settings = preferences();
+  const music = new Audio("/audio/campus-loop.wav");
+  music.loop = true;
+  music.preload = "auto";
+  music.volume = 0.34;
+  let context, master, loading;
+  const buffers = new Map();
+  let matchId,
+    lastEvent = 0,
+    lastVoice = -Infinity;
+  const activeVoices = new Set();
+  let activeCheer;
+
+  function reflectSettings() {
+    effectsButton.textContent = settings.effects ? "🔊" : "🔇";
+    musicButton.textContent = settings.music ? "♪" : "♫̸";
+    for (const [button, enabled, label] of [
+      [effectsButton, settings.effects, "Sound effects"],
+      [musicButton, settings.music, "Music"],
+    ]) {
+      button.setAttribute("aria-pressed", String(enabled));
+      button.setAttribute("aria-label", `${label} ${enabled ? "on" : "off"}`);
+      button.title = `${label} ${enabled ? "on" : "off"}`;
+    }
+    try {
+      localStorage.setItem("shuttle.audio", JSON.stringify(settings));
+    } catch {}
+  }
+
+  async function unlock() {
+    if (document.hidden) return;
+    if (settings.music && music.paused) music.play().catch(() => {});
+    if (!context) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      context = new AudioContext();
+      master = context.createGain();
+      master.gain.value = settings.effects ? 0.8 : 0;
+      master.connect(context.destination);
+      loading = Promise.allSettled(
+        Object.entries(CLIPS).map(async ([name, url]) => {
+          const response = await fetch(url);
+          if (!response.ok) throw new Error("Audio clip unavailable");
+          const buffer = await context.decodeAudioData(
+            await response.arrayBuffer(),
+          );
+          buffers.set(name, buffer);
+        }),
+      );
+    }
+    if (context.state !== "running") await context.resume().catch(() => {});
+    await loading;
+  }
+
+  function play(name, maxDuration = Infinity) {
+    if (
+      !settings.effects ||
+      document.hidden ||
+      context?.state !== "running" ||
+      !buffers.has(name)
+    )
+      return;
+    const voice = name === "win" || name === "miss";
+    if (voice) {
+      if (performance.now() - lastVoice < 1150) return;
+      lastVoice = performance.now();
+      for (const source of activeVoices) {
+        try {
+          source.stop();
+        } catch {}
+      }
+      activeVoices.clear();
+    }
+    const source = context.createBufferSource();
+    source.buffer = buffers.get(name);
+    const gain = context.createGain();
+    gain.gain.value = name === "cheer" ? 0.42 : name === "hit" ? 0.72 : 0.78;
+    if (name === "hit") source.playbackRate.value = 0.96 + Math.random() * 0.08;
+    source.connect(gain);
+    gain.connect(master);
+    if (voice) activeVoices.add(source);
+    if (name === "cheer") {
+      if (activeCheer)
+        try {
+          activeCheer.stop();
+        } catch {}
+      activeCheer = source;
+    }
+    source.onended = () => {
+      activeVoices.delete(source);
+      if (activeCheer === source) activeCheer = null;
+      source.disconnect();
+      gain.disconnect();
+    };
+    if (Number.isFinite(maxDuration)) {
+      const duration = Math.min(source.buffer.duration, maxDuration);
+      if (duration <= 0) return;
+      const start = context.currentTime;
+      const fade = Math.min(.12, duration / 2);
+      gain.gain.setValueAtTime(.65, start);
+      gain.gain.setValueAtTime(.65, start + duration - fade);
+      gain.gain.linearRampToValueAtTime(0, start + duration);
+      source.start(start, 0, duration);
+    } else source.start();
+  }
+
+  effectsButton.addEventListener("click", () => {
+    settings.effects = !settings.effects;
+    reflectSettings();
+    if (master)
+      master.gain.setTargetAtTime(
+        settings.effects ? 0.8 : 0,
+        context.currentTime,
+        0.025,
+      );
+    if (settings.effects) unlock();
+  });
+  musicButton.addEventListener("click", () => {
+    settings.music = !settings.music;
+    reflectSettings();
+    if (settings.music) unlock();
+    else music.pause();
+  });
+  document.addEventListener("pointerdown", unlock, { passive: true });
+  document.addEventListener("keydown", unlock, { passive: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) music.pause();
+  });
+  reflectSettings();
+  return {
+    async consume(product, until) {
+      if (!settings.effects) return;
+      await unlock();
+      const remaining = (until - Date.now()) / 1000;
+      if (remaining > 0) play(product < 3 ? "drink" : "eat", remaining);
+    },
+    observe(match, team, playerId) {
+      if (!match) {
+        matchId = null;
+        lastEvent = 0;
+        return;
+      }
+      if (match.id !== matchId) {
+        matchId = match.id;
+        lastEvent = 0;
+        lastVoice = -Infinity;
+      }
+      for (const event of match.audioEvents || []) {
+        if (event.id <= lastEvent) continue;
+        lastEvent = event.id;
+        if (event.type === "hit") play("hit");
+        else if (event.type === "point")
+          play(event.team === team ? "win" : "miss");
+        else if (event.type === "cheer" && event.team === team) play("cheer");
+        else if (event.type === "miss" && event.playerId === playerId)
+          play("miss");
+      }
+    },
+  };
+}

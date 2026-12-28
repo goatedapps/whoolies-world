@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  normalizeInventory,
+  buyItem,
+  takeFood,
+  dropCard,
+  pickUpCard,
+  hasCard,
+  selectSlot,
+  equipForMatch,
+} from "../public/inventory.js";
+import {
+  beginConsumption,
+  normalizeStamina,
+  recharge,
+} from "../public/campus.js";
+
+test("five slots preserve the racket, and vending requires a credit card", () => {
+  const bag = normalizeInventory();
+  assert.equal(bag.slots.length, 5);
+  assert.equal(bag.slots[0].kind, "racket");
+  assert.equal(dropCard(bag, 12, 3), true);
+  assert.equal(hasCard(bag), false);
+  assert.match(buyItem(bag, 0), /credit card/);
+  assert.equal(pickUpCard(bag, 0, 0), false);
+  assert.equal(pickUpCard(bag, 12, 3), true);
+  assert.equal(buyItem(bag, 0), null);
+  assert.equal(buyItem(bag, 1), null);
+  assert.equal(buyItem(bag, 8), null);
+  assert.match(buyItem(bag, 3), /full/);
+  assert.equal(bag.slots[0].kind, "racket");
+});
+test("purchased food is stored until used and can be eaten at full stamina", () => {
+  const bag = normalizeInventory(),
+    stamina = normalizeStamina(null, "2026-12-27");
+  const p = {};
+  assert.equal(buyItem(bag, 7), null);
+  assert.equal(stamina.remaining, 5);
+  assert.equal(p.eatingUntil, undefined);
+  const product = takeFood(bag, 2);
+  assert.equal(product, 7);
+  beginConsumption(p, product, 1000);
+  assert.equal(p.eatingStart, 1000);
+  assert.ok(p.eatingUntil > 1000);
+  assert.equal(recharge(stamina, 2), 5);
+});
+test("racket selection toggles equipment and other slots unequip it", () => {
+  const bag = normalizeInventory();
+  selectSlot(bag, 0);
+  assert.equal(bag.equipped, false);
+  selectSlot(bag, 0);
+  assert.equal(bag.equipped, true);
+  selectSlot(bag, 1);
+  assert.equal(bag.equipped, false);
+  equipForMatch(bag);
+  assert.equal(bag.equipped, true);
+  assert.equal(bag.selected, 0);
+});
