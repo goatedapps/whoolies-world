@@ -1377,7 +1377,7 @@ function useVending(index) {
   $("vendingDisplay").textContent = `${index + 1} · ${product.name}`;
   $("vendingTray").textContent = "Dispensing…";
   world.dispense(vendingIndex(player.x, player.z), index);
-  gameAudio.squish();
+  gameAudio.vending();
   setTimeout(() => {
     vendingBusy = false;
     $("vendingTray").replaceChildren();

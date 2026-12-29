@@ -6,6 +6,7 @@ const CLIPS = {
   eat: "./audio/eating-crunch.mp3",
   drink: "./audio/drinking-slurp.mp3",
   squish: "./audio/squish.mp3",
+  vending: "./audio/vending-machine.mp3",
 };
 
 const preferences = () => {
@@ -152,6 +153,11 @@ export function createGameAudio(effectsButton, musicButton) {
   });
   reflectSettings();
   return {
+    async vending() {
+      if (!settings.effects) return;
+      await unlock();
+      play("vending");
+    },
     async squish() {
       if (!settings.effects) return;
       await unlock();
