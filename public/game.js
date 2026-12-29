@@ -44,6 +44,10 @@ import {
   nearVending,
   vendingIndex,
   VENDING_PRODUCTS,
+  VENDING,
+  SQUISHY_PRODUCTS,
+  vendingProducts,
+  vendingProductImage,
   beginConsumption,
   DISPENSE_DELAY_MS,
   normalizeStamina,
@@ -67,6 +71,7 @@ import {
   freeSlot,
   buyItem,
   takeFood,
+  discardSquishy,
   selectSlot,
   equipForMatch,
   dropCard,
@@ -150,18 +155,19 @@ function renderInventory() {
   bar.replaceChildren();
   for (const [index, item] of inventory.slots.entries()) {
     const slot = document.createElement("button");
+    const product = item?.kind === "squishy" ? SQUISHY_PRODUCTS[item.product] : item?.kind === "food" ? VENDING_PRODUCTS[item.product] : null;
     slot.className = `inventory-slot${inventory.selected === index ? " selected" : ""}`;
     slot.setAttribute(
       "aria-label",
-      `Slot ${index + 1}: ${item?.kind === "food" ? VENDING_PRODUCTS[item.product].name : item?.kind || "empty"}`,
+      `Slot ${index + 1}: ${product?.name || item?.kind || "empty"}`,
     );
     const number = document.createElement("small");
     number.textContent = index + 1;
     slot.append(number);
-    if (item?.kind === "food") {
+    if (product) {
       const image = document.createElement("img");
-      image.src = `./products/${VENDING_PRODUCTS[item.product].asset}.jpg`;
-      image.alt = VENDING_PRODUCTS[item.product].name;
+      image.src = vendingProductImage(product, item.kind);
+      image.alt = product.name;
       slot.append(image);
     } else {
       const icon = document.createElement("span");
@@ -174,6 +180,7 @@ function renderInventory() {
   }
   const item = inventory.slots[inventory.selected];
   show("inventoryAction", Boolean(item));
+  show("discardSquishy", item?.kind === "squishy");
   $("inventoryAction").textContent =
     item?.kind === "racket"
       ? inventory.equipped
@@ -181,7 +188,7 @@ function renderInventory() {
         : "Equip"
       : item?.kind === "card"
         ? "Drop card"
-        : item?.product < 3
+        : item?.kind === "squishy" ? "Squeeze" : item?.product < 3
           ? "Drink"
           : "Eat";
 }
@@ -1345,30 +1352,37 @@ function openVending() {
     return notice("Finish your current activity first.");
   if (!nearVending(player.x, player.z))
     return notice("Find a vending machine near the courts or dorms.");
-  $("vendingDisplay").textContent = "Select 1–9";
+  const machine = VENDING[vendingIndex(player.x, player.z)];
+  const catalog = vendingProducts(machine);
+  $("vendingTitle").textContent = machine.kind === "squishy" ? "Squishy vending machine" : "Vending machine";
+  $("vendingDescription").textContent = machine.kind === "squishy" ? "Choose a toy with your credit card. Select its slot and press E to squeeze it." : "Choose a number on the keypad. Every item restores 40% energy.";
+  renderVendingCatalog(machine);
+  $("vendingDisplay").textContent = "Select 1–" + catalog.length;
   $("vendingTray").textContent = "Pick up";
   openPanel("vending");
 }
 function useVending(index) {
-  if (vendingBusy || !VENDING_PRODUCTS[index]) return;
+  const machine = VENDING[vendingIndex(player.x, player.z)];
+  const product = vendingProducts(machine)[index];
+  if (vendingBusy || !product || !machine) return;
   if (!nearVending(player.x, player.z) || activeMatch() || restSession) return;
   if (!hasCard(inventory))
     return notice("Pick up your credit card before buying anything.");
   const storedSlot = freeSlot(inventory);
-  const problem = buyItem(inventory, index);
+  const problem = buyItem(inventory, index, machine.kind);
   if (problem) return notice(problem);
   saveInventory();
   if (room) send("buy", { product: index });
   vendingBusy = true;
-  const product = VENDING_PRODUCTS[index];
   $("vendingDisplay").textContent = `${index + 1} · ${product.name}`;
   $("vendingTray").textContent = "Dispensing…";
   world.dispense(vendingIndex(player.x, player.z), index);
+  gameAudio.squish();
   setTimeout(() => {
     vendingBusy = false;
     $("vendingTray").replaceChildren();
     const img = document.createElement("img");
-    img.src = `./products/${product.asset}.jpg`;
+    img.src = vendingProductImage(product, machine.kind);
     img.alt = product.name;
     $("vendingTray").append(img, document.createTextNode("Collected!"));
     $("vendingDisplay").textContent = `Stored in slot ${storedSlot + 1}`;
@@ -1427,13 +1441,22 @@ $("inventoryAction").onclick = () => {
   if (item?.kind === "racket") chooseInventorySlot(0);
   else if (item?.kind === "card") placeCard();
   else if (item?.kind === "food") consumeSelected();
+  else if (item?.kind === "squishy") squeezeSelected();
 };
 $("pickupCard").onclick = collectCard;
-for (const [i, product] of VENDING_PRODUCTS.entries()) {
+$("discardSquishy").onclick = () => {
+  if (activeMatch() || restSession || !discardSquishy(inventory)) return;
+  saveInventory();
+  if (room) send("discardSquishy");
+};
+function renderVendingCatalog(machine) {
+  $("vendingGrid").replaceChildren();
+  $("vendingKeypad").replaceChildren();
+  for (const [i, product] of vendingProducts(machine).entries()) {
   const card = document.createElement("div");
   card.className = "vending-product";
   const image = document.createElement("img");
-  image.src = `./products/${product.asset}.jpg`;
+  image.src = vendingProductImage(product, machine.kind);
   image.alt = product.name;
   const label = document.createElement("span");
   label.textContent = `${i + 1} · ${product.name}`;
@@ -1445,6 +1468,15 @@ for (const [i, product] of VENDING_PRODUCTS.entries()) {
   key.setAttribute("aria-label", `Dispense ${product.name}`);
   key.onclick = () => useVending(i);
   $("vendingKeypad").append(key);
+  }
+}
+function squeezeSelected() {
+  if (activeMatch() || restSession || (race && !race.finished) || vehicleKind || ride) return;
+  const item = inventory.slots[inventory.selected];
+  if (item?.kind !== "squishy" || (player.squishUntil || 0) > Date.now()) return;
+  player.squishUntil = Date.now() + 750;
+  gameAudio.squish();
+  if (room) send("squish");
 }
 function interact() {
   if (panelOpen()) return;
@@ -1452,6 +1484,8 @@ function interact() {
   if (vehicleKind === "ship") { mountVehicle(null); return; }
   if (inventory.slots[inventory.selected]?.kind === "food")
     return consumeSelected();
+  if (inventory.slots[inventory.selected]?.kind === "squishy")
+    return squeezeSelected();
   if (ride) return exitRide();
   for (const kind of SLIDES) if (startRide(kind)) return;
   if (interactRide()) return;
@@ -2371,6 +2405,7 @@ function updateHud(match) {
   );
   $("restToggle").textContent = restSession ? "Wake up" : "Rest (E)";
   show("vendingToggle", nearVending(player.x, player.z) && !match);
+  $("vendingToggle").textContent = VENDING[vendingIndex(player.x, player.z)]?.kind === "squishy" ? "🧸 Squishies" : "🥤 Vending";
   show("pickupCard", !match && canPickUpCard(inventory, player.x, player.z));
   show("interactToggle", !restSession);
   const nearbyVending = vendingIndex(player.x, player.z);
@@ -2420,7 +2455,7 @@ function updateHud(match) {
   else if (nearOwnBed(player.x, player.z, player.dorm))
     hint = "Press E to rest in your bed";
   else if (nearVending(player.x, player.z))
-    hint = "Press E for a snack or drink · +40% energy";
+    hint = VENDING[vendingIndex(player.x, player.z)]?.kind === "squishy" ? "Press E to shop for squishies" : "Press E for a snack or drink · +40% energy";
   else if (Math.hypot(player.x - coachKai.x, player.z - coachKai.z) < 7)
     hint = "Talk to Coach Kai · E";
   else if (Math.hypot(player.x - coachMorgan.x, player.z - coachMorgan.z) < 7)
@@ -2599,6 +2634,7 @@ function animate(now) {
   }
   visualPlayer.hanging = player.hanging;
   visualPlayer.petUntil = player.petUntil;
+  visualPlayer.squishUntil = player.squishUntil;
   visualPlayer.eatingUntil = player.eatingUntil;
   visualPlayer.eatingStart = player.eatingStart;
   visualPlayer.eatingProduct = player.eatingProduct;
@@ -2651,6 +2687,7 @@ function animate(now) {
     position.resting = target.resting;
     position.carryingPet = target.carryingPet;
     position.petUntil = target.petUntil;
+    position.squishUntil = target.squishUntil;
     position.eatingUntil = target.eatingUntil;
     position.eatingStart = target.eatingStart;
     position.eatingProduct = target.eatingProduct;

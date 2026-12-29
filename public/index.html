@@ -282,7 +282,7 @@
     </aside>
     <aside id="vending" class="panel vending-panel" hidden>
       <div class="menu-head">
-        <h2>Vending machine</h2>
+        <h2 id="vendingTitle">Vending machine</h2>
         <button
           id="closeVending"
           class="icon"
@@ -291,7 +291,7 @@
           ×
         </button>
       </div>
-      <p>Choose a number on the keypad. Every item restores 40% energy.</p>
+      <p id="vendingDescription">Choose a number on the keypad. Every item restores 40% energy.</p>
       <div class="vending-interface">
         <div id="vendingGrid" class="vending-grid"></div>
         <div class="vending-controls">
@@ -354,7 +354,7 @@
       <div class="inventory-hud">
         <div id="hotbar" class="hotbar" aria-label="Five inventory slots"></div>
         <button id="inventoryAction" class="quiet" hidden>Use</button
-        ><button id="pickupCard" class="quiet" hidden>Pick up card</button>
+        ><button id="discardSquishy" class="quiet" hidden>Discard toy</button><button id="pickupCard" class="quiet" hidden>Pick up card</button>
       </div>
       <button id="smashButton" class="smash-button" hidden disabled>
         ⚡ Smash <span id="smashCharge">0/3</span>

@@ -5,6 +5,7 @@ const CLIPS = {
   cheer: "./audio/crowd-cheer.wav",
   eat: "./audio/eating-crunch.mp3",
   drink: "./audio/drinking-slurp.mp3",
+  squish: "./audio/squish.mp3",
 };
 
 const preferences = () => {
@@ -151,6 +152,11 @@ export function createGameAudio(effectsButton, musicButton) {
   });
   reflectSettings();
   return {
+    async squish() {
+      if (!settings.effects) return;
+      await unlock();
+      play("squish");
+    },
     async consume(product, until) {
       if (!settings.effects) return;
       await unlock();

@@ -4,6 +4,7 @@ import {
   normalizeInventory,
   buyItem,
   takeFood,
+  discardSquishy,
   dropCard,
   pickUpCard,
   hasCard,
@@ -56,4 +57,18 @@ test("racket selection toggles equipment and other slots unequip it", () => {
   equipForMatch(bag);
   assert.equal(bag.equipped, true);
   assert.equal(bag.selected, 0);
+});
+
+test("squishies are reusable, survive serialization and can free an inventory slot", () => {
+  const bag = normalizeInventory();
+  assert.equal(buyItem(bag, 0, "squishy"), null);
+  assert.equal(bag.slots[2].kind, "squishy");
+  assert.equal(takeFood(bag, 2), null);
+  assert.equal(normalizeInventory(JSON.parse(JSON.stringify(bag))).slots[2].kind, "squishy");
+  selectSlot(bag, 2);
+  assert.equal(discardSquishy(bag), true);
+  assert.equal(bag.slots[2], null);
+  assert.equal(buyItem(bag, 8, "squishy"), "Choose a valid product.");
+  dropCard(bag, 0, 0);
+  assert.match(buyItem(bag, 0, "squishy"), /credit card/);
 });

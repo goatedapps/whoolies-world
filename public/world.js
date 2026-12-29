@@ -29,6 +29,9 @@ import {
   DORMS,
   VENDING,
   VENDING_PRODUCTS,
+  SQUISHY_PRODUCTS,
+  vendingProducts,
+  vendingProductImage,
   GATE,
   PLAYGROUND,
   petBedPosition,
@@ -451,19 +454,22 @@ function vendingMachine(parent, machine) {
   const x = 0,
     z = 0;
   const front = z + 0.8;
-  textureBox(scene, x, 2.12, z, 2.95, 4.24, 1.6, "metal", "#e2d6d9");
+  const catalog = vendingProducts(machine);
+  const isSquishy = machine.kind === "squishy";
+  textureBox(scene, x, 2.12, z, 2.95, 4.24, 1.6, "metal", isSquishy ? "#ecacd0" : "#e2d6d9");
   softBox(scene, x - 0.28, 2.37, front, 2.15, 2.95, 0.07, "#171b21");
   for (let row = 0; row < 3; row++) {
     const y = 3.35 - row * 0.86;
     box(scene, x - 0.28, y - 0.37, front + 0.04, 2.08, 0.1, 0.6, "#aab2b7");
     for (let col = 0; col < 3; col++) {
       const number = row * 3 + col,
-        product = VENDING_PRODUCTS[number],
+        product = catalog[number],
         px = x - 0.28 + (col - 1) * 0.67;
+      if (!product) continue;
       const packageMesh = new T.Mesh(
         new T.PlaneGeometry(0.62, 0.68),
         new T.MeshBasicMaterial({
-          map: bitmap(`./products/${product.asset}.jpg`),
+          map: bitmap(vendingProductImage(product, machine.kind)),
         }),
       );
       packageMesh.position.set(px, y, front + 0.055);
@@ -498,7 +504,7 @@ function vendingMachine(parent, machine) {
     }
   softBox(scene, x - 0.28, 0.47, front + 0.1, 1.8, 0.6, 0.2, "#20242b");
   sign(scene, "PICK UP", x - 0.28, 0.47, front + 0.24, 1.45, 0.27);
-  sign(scene, "SNACKS & DRINKS", x, 4.04, front + 0.1, 2.75, 0.34);
+  sign(scene, isSquishy ? "SQUISHY SHOP" : "SNACKS & DRINKS", x, 4.04, front + 0.1, 2.75, 0.34);
   const dropped = new T.Mesh(
     new T.PlaneGeometry(0.55, 0.59),
     new T.MeshBasicMaterial({
@@ -513,7 +519,7 @@ function vendingMachine(parent, machine) {
     remaining: 0,
     dispense(index) {
       dropped.material.map = bitmap(
-        `./products/${VENDING_PRODUCTS[index].asset}.jpg`,
+        vendingProductImage(catalog[index], machine.kind),
       );
       dropped.position.set(
         x - 0.28 + ((index % 3) - 1) * 0.67,
@@ -2346,6 +2352,10 @@ export function createAvatar(scene, appearance, name, team) {
   productLabel.rotation.y = Math.PI;
   productLabel.position.set(0, -0.035, -0.123);
   snack.add(productLabel);
+  const squishyToy = new T.Mesh(new T.SphereGeometry(0.26, 24, 16), new T.MeshStandardMaterial({ color: "#edb4cb", roughness: 0.42 }));
+  squishyToy.position.set(0, -0.78, -0.16);
+  arms[1].add(squishyToy);
+  squishyToy.visible = false;
   let displayedProduct = -1;
   box(racket, 0, -0.28, 0, 0.09, 0.62, 0.09, racketColor);
   const hoop = new T.Mesh(
@@ -2397,6 +2407,7 @@ export function createAvatar(scene, appearance, name, team) {
         limb.rotation.set(Math.PI / 2, 0, 0);
         racket.visible = false;
         snack.visible = false;
+        squishyToy.visible = false;
         handCard.visible = false;
         shadow.visible = false;
         label.position.y = 2;
@@ -2408,6 +2419,7 @@ export function createAvatar(scene, appearance, name, team) {
       limb.rotation.x = 0;
       racket.visible = p.inventory?.equipped !== false;
       snack.visible = false;
+      squishyToy.visible = false;
       handCard.visible = false;
       mouth.scale.y = 0.04;
       arms[1].rotation.z = 0;
@@ -2447,6 +2459,18 @@ export function createAvatar(scene, appearance, name, team) {
         arms[0].rotation.x = 1.65 + Math.sin(walk) * 0.6;
         arms[1].rotation.x = 1.65 - Math.sin(walk) * 0.6;
         limb.rotation.x = 0.16;
+      } else if (p.inventory?.slots[p.inventory.selected]?.kind === "squishy") {
+        const toy = SQUISHY_PRODUCTS[p.inventory.slots[p.inventory.selected].product];
+        if (toy) {
+          racket.visible = false;
+          squishyToy.visible = true;
+          squishyToy.material.color.set(toy.color);
+          const squeeze = Math.max(0, Math.min(1, ((p.squishUntil || 0) - now) / 750));
+          const amount = Math.sin(squeeze * Math.PI);
+          squishyToy.scale.set(1 + amount * 0.35, 1 - amount * 0.55, 1 + amount * 0.25);
+          arms[1].rotation.x = 0.95 + amount * 0.4;
+          arms[0].rotation.x = 0.3 + amount * 0.85;
+        }
       } else if (p.carryingPet) {
         racket.visible = false;
         arms[0].rotation.x = 1.02;

@@ -28,6 +28,7 @@ import {
   normalizeInventory,
   buyItem,
   takeFood,
+  discardSquishy,
   selectSlot,
   equipForMatch,
   dropCard,
@@ -44,6 +45,8 @@ import {
   DORMS,
   nearOwnBed,
   nearVending,
+  vendingIndex,
+  VENDING,
   constrainCampusMove,
   localDay,
   beginConsumption,
@@ -305,7 +308,8 @@ wss.on("connection", (ws) => {
     if (m.type === "buy" && !room.match && !player.resting && !racing) {
       if (!nearVending(player.x, player.z))
         return error("Move closer to a vending machine first.");
-      const problem = buyItem(player.inventory, m.product);
+      const machine = VENDING[vendingIndex(player.x, player.z)];
+      const problem = buyItem(player.inventory, m.product, machine?.kind);
       if (problem) return error(problem);
     }
     if (m.type === "consume" && !room.match && !player.resting && !racing) {
@@ -317,6 +321,10 @@ wss.on("connection", (ws) => {
       player.stamina = Math.min(MAX_ENERGY, player.stamina + 2);
       beginConsumption(player, product);
     }
+    if (m.type === "squish" && !room.match && !player.resting && !racing) {
+      if (player.inventory.slots[player.inventory.selected]?.kind === "squishy") player.squishUntil = Date.now() + 750;
+    }
+    if (m.type === "discardSquishy" && !room.match && !player.resting && !racing) discardSquishy(player.inventory);
     if (m.type === "selectSlot") selectSlot(player.inventory, m.slot);
     if (m.type === "dropCard" && !room.match && !player.resting && !racing) {
       if (!dropCard(player.inventory, player.x, player.z))

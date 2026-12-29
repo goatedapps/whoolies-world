@@ -17,6 +17,7 @@ export const VENDING = [
   { x: -7.5, z: 42, yaw: Math.PI / 2 },
   { x: 87.8, z: 33, yaw: -Math.PI / 2 },
   { x: 0, z: 105.3, yaw: Math.PI },
+  { x: -7.5, z: 50, yaw: Math.PI / 2, kind: "squishy" },
 ];
 export const clearOfVending = (x, z) =>
   VENDING.every((machine) => Math.hypot(x - machine.x, z - machine.z) > 5.5);
@@ -53,6 +54,21 @@ export const VENDING_PRODUCTS = [
   { name: "Chocolate", asset: "chocolate" },
   { name: "Protein bar", asset: "protein" },
 ];
+export const SQUISHY_PRODUCTS = [
+  { name: "Pink seal", asset: "pink-seal", color: "#edb4cb" },
+  { name: "Glitter ball", asset: "glitter-ball", color: "#7643bf" },
+  { name: "Purple monster", asset: "purple-monster", color: "#a478d7" },
+  { name: "Mochi animals", asset: "mochi-animals", color: "#f9d8dc" },
+  { name: "Blue gumdrop", asset: "blue-gumdrop", color: "#69bddd" },
+  { name: "White cat", asset: "white-cat", color: "#f4e8e2" },
+  { name: "Glitter paw", asset: "glitter-paw", color: "#e5a7c9" },
+];
+export function vendingProducts(machine) {
+  return machine?.kind === "squishy" ? SQUISHY_PRODUCTS : VENDING_PRODUCTS;
+}
+export function vendingProductImage(product, kind) {
+  return kind === "squishy" ? "./squishies/" + product.asset + ".png" : "./products/" + product.asset + ".jpg";
+}
 export function beginConsumption(player, index, now = Date.now()) {
   player.eatingProduct =
     Number.isInteger(index) && VENDING_PRODUCTS[index] ? index : 0;

@@ -1,4 +1,4 @@
-import { VENDING_PRODUCTS } from "./campus.js";
+import { VENDING_PRODUCTS, SQUISHY_PRODUCTS } from "./campus.js";
 
 export const SLOT_COUNT = 5;
 const racket = { kind: "racket" };
@@ -25,11 +25,11 @@ export function normalizeInventory(data) {
       inventory.slots[i] = { kind: "card" };
       card = true;
     } else if (
-      item?.kind === "food" &&
+      (item?.kind === "food" || item?.kind === "squishy") &&
       Number.isInteger(item.product) &&
-      VENDING_PRODUCTS[item.product]
+      (item.kind === "squishy" ? SQUISHY_PRODUCTS : VENDING_PRODUCTS)[item.product]
     )
-      inventory.slots[i] = { kind: "food", product: item.product };
+      inventory.slots[i] = { kind: item.kind, product: item.product };
   }
   if (
     !card &&
@@ -48,13 +48,14 @@ export const hasCard = (inventory) =>
   inventory.slots.some((item) => item?.kind === "card");
 export const freeSlot = (inventory) =>
   inventory.slots.findIndex((item, i) => i > 0 && !item);
-export function buyItem(inventory, product) {
-  if (!Number.isInteger(product) || !VENDING_PRODUCTS[product])
+export function buyItem(inventory, product, kind = "food") {
+  const catalog = kind === "squishy" ? SQUISHY_PRODUCTS : VENDING_PRODUCTS;
+  if (!Number.isInteger(product) || !catalog[product])
     return "Choose a valid product.";
-  if (!hasCard(inventory)) return "You need your credit card to buy food.";
+  if (!hasCard(inventory)) return "You need your credit card to purchase items.";
   const slot = freeSlot(inventory);
   if (slot < 0) return "Your five inventory slots are full.";
-  inventory.slots[slot] = { kind: "food", product };
+  inventory.slots[slot] = { kind: kind === "squishy" ? "squishy" : "food", product };
   return null;
 }
 export function selectSlot(inventory, index) {
@@ -72,6 +73,11 @@ export function takeFood(inventory, index) {
   if (item?.kind !== "food") return null;
   inventory.slots[index] = null;
   return item.product;
+}
+export function discardSquishy(inventory) {
+  if (inventory.slots[inventory.selected]?.kind !== "squishy") return false;
+  inventory.slots[inventory.selected] = null;
+  return true;
 }
 export function dropCard(inventory, x, z) {
   const slot = inventory.slots.findIndex((item) => item?.kind === "card");
