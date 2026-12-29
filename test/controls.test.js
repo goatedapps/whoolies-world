@@ -4,6 +4,7 @@ import {
   moveDirection,
   shortestAngle,
   turnToward,
+  travelSpeed,
 } from "../public/controls.js";
 
 const near = (actual, expected) =>
@@ -30,4 +31,19 @@ test("turning is capped and uses the shortest direction", () => {
   near(turnToward(0, Math.PI, 0.1, 4.8), 0.48);
   near(turnToward(0, -Math.PI / 2, 0.1, 4.8), -0.48);
   near(shortestAngle(Math.PI - 0.1, -Math.PI + 0.1), 0.2);
+});
+
+test("all mounted transport uses the same normal and Shift-toggle speeds", () => {
+  assert.equal(travelSpeed(false, false, true), 14);
+  assert.equal(travelSpeed(true, false, true), 26);
+  assert.equal(travelSpeed(true, true, true), 4.4);
+  assert.ok(travelSpeed(true, false, true) > travelSpeed(false, false, true));
+});
+
+test("motorcycle and car are quicker than light transport and ship has a strong boost", () => {
+  for (const kind of ["motorcycle", "car"]) {
+    assert.ok(travelSpeed(false, false, kind) > travelSpeed(false, false, "bicycle"));
+    assert.ok(travelSpeed(true, false, kind) > travelSpeed(true, false, "bicycle"));
+  }
+  assert.ok(travelSpeed(true, false, "ship") > travelSpeed(false, false, "ship") * 2);
 });

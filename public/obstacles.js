@@ -1,9 +1,10 @@
-export const COURSE_LANES = 3;
+export const inParkourArea = (x, z) => x >= 3 && x <= 94 && z >= -82 && z <= -53;
+export const COURSE_LANES = 4;
 export const COURSE_STRAIGHT = 90;
 export const COURSE_TURN = 18;
 export const COURSE_LENGTH = COURSE_STRAIGHT * 2 + COURSE_TURN;
 const START_X = 7;
-const TURN_Z = -66.3;
+const TURN_Z = -67.2;
 export const COURSE_CLIMBS = [
   [22, 40],
   [139, 157],
@@ -45,7 +46,7 @@ export function courseHeight(distance) {
 }
 const span = (d, start, end) => Math.max(0, Math.min(end - start, d - start));
 export function coursePosition(lane, distance) {
-  const radius = 8.7 - lane * 3.35;
+  const radius = 10.4 - lane * 2.9;
   const turnStart = COURSE_STRAIGHT;
   const turnEnd = turnStart + COURSE_TURN;
   const t = Math.max(0, Math.min(1, (distance - turnStart) / COURSE_TURN));

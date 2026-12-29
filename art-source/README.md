@@ -28,3 +28,16 @@ Prompt: weathered timber planks, fine red rubberized athletics surface, blue pad
 
 Built-in ImageGen created `playground-materials.png`, a four-quadrant material atlas.
 Prompt: photoreal flat galvanized steel, forest-teal molded HDPE slide plastic, woven tan climbing rope, and blue-gray recycled rubber safety floor in four equal quadrants, under neutral daylight with no labels or objects.
+
+## Rounded slides and transport materials
+
+Built-in ImageGen created `adventure-transport-materials.png` with satin teal fiberglass, skateboard grip tape, brushed silver alloy, and blue-tinted reflective glass in four equal texture quadrants.
+
+## Commuter vehicle finishes
+
+Built-in ImageGen created `commuter-vehicle-materials.png` with rose and burgundy enamel, teal anodized aluminum, rubber tire tread and maple deck woodgrain with coral inlay in four equally sized material quadrants.
+
+## Nautical playground and ride materials
+
+Built-in ImageGen created `nautical-playground-materials.png` using a four-quadrant flat albedo texture prompt for honey-brown nautical decking, navy marine painted metal, coral powder-coated steel, and yellow textured molded rubber.
+The quadrants texture the ship, seesaw, spring riders, rocking boat and zip line.

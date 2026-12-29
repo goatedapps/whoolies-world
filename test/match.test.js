@@ -95,12 +95,12 @@ test("in doubles only the designated server can serve and rotates on winning a r
   assert.equal(match.servingId, "b2");
 });
 
-test("third game changes ends at 11 and takes an interval", () => {
+test("third game changes ends at 11 without an interval", () => {
   const { match, players } = fixture();
   match.games = [1, 1];
   match.scores = [10, 8];
   completeRally(match, players, 0);
-  assert.equal(match.delay, 60);
+  assert.equal(match.delay, 0);
   assert.equal(match.ends, -1);
   updateMatch(match, 60, players);
   assert.ok(players[0].z < 0);

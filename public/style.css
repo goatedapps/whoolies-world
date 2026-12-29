@@ -1672,3 +1672,163 @@ body.welcome-open > :not(#menu):not(script) {
 #menu .welcome-options {
   max-height: none;
 }
+
+.activity-exit {
+  position: fixed;
+  top: 82px;
+  right: 12px;
+  z-index: 12;
+  min-height: 34px;
+}
+.vehicle-panel {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: min(340px, calc(100vw - 32px));
+}
+#stopPractice,
+#cancelRace {
+  display: none !important;
+}
+@media (max-width: 600px) {
+  .activity-exit {
+    top: 60px;
+    right: 8px;
+  }
+  .race-hud {
+    right: 8px;
+    bottom: 230px;
+  }
+}
+
+.panel:not(#menu):not(#unsupported) {
+  top: 50%;
+  left: 50%;
+  right: auto;
+  transform: translate(-50%, -50%);
+  max-height: calc(100dvh - 48px);
+}
+#menu.main-menu.in-game-menu {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: min(440px, calc(100vw - 32px));
+  height: auto;
+  max-height: calc(100dvh - 46px);
+  border: 1px solid #d7a8c0;
+  border-radius: 19px;
+  padding: 22px;
+  display: block;
+  box-shadow: 0 14px 48px #43243d50;
+}
+#menu.in-game-menu .welcome-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: stretch;
+}
+#menu.in-game-menu .welcome-intro h1 {
+  font-size: 44px;
+  margin: 12px 0;
+  letter-spacing: -0.04em;
+}
+#menu.in-game-menu .welcome-intro h1 br {
+  display: none;
+}
+#menu.in-game-menu .welcome-intro p {
+  font-size: 13px;
+}
+#menu.in-game-menu .welcome-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+#menu.in-game-menu .welcome-options {
+  padding: 12px;
+  box-shadow: none;
+}
+.touch-controls .joystick {
+  display: none;
+  position: fixed;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  width: 108px;
+  height: 108px;
+  left: 0;
+  top: 0;
+}
+.touch-controls .joystick.floating-active {
+  display: block;
+}
+.touch-controls {
+  justify-content: flex-end;
+}
+.touch-buttons {
+  grid-template-columns: repeat(2, 55px);
+  grid-template-rows: repeat(2, 55px);
+  gap: 6px;
+}
+.touch-buttons .hit {
+  grid-column: 2;
+  grid-row: 2;
+  width: 55px;
+  height: 55px;
+  align-self: auto;
+}
+.touch-buttons #touchJump {
+  grid-column: 1;
+  grid-row: 2;
+}
+.touch-buttons #touchTurbo {
+  grid-column: 1;
+  grid-row: 1;
+}
+.touch-buttons #touchVehicle {
+  grid-column: 2;
+  grid-row: 1;
+}
+@media (max-width: 600px) {
+  .touch-buttons {
+    grid-template-columns: repeat(2, 46px);
+    grid-template-rows: repeat(2, 46px);
+  }
+  .touch-buttons button,
+  .touch-buttons .hit {
+    width: 46px;
+    height: 46px;
+  }
+}
+
+#menu.in-game-menu .welcome-intro .welcome-brand,
+#menu.in-game-menu .welcome-intro p {
+  display: none;
+}
+#menu.in-game-menu .welcome-intro h1 {
+  font-size: 34px;
+  margin: 4px 40px 4px 0;
+}
+#menu.in-game-menu .welcome-content {
+  gap: 8px;
+}
+#menu.in-game-menu .welcome-options {
+  padding: 12px;
+}
+#menu.in-game-menu .primary,
+#menu.in-game-menu .secondary {
+  min-height: 34px;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+#menu.in-game-menu .play-modes {
+  gap: 2px;
+  margin-block: 8px;
+}
+#menu.in-game-menu .full {
+  margin-top: 5px;
+}
+#menu.in-game-menu .divider {
+  margin: 8px 0 5px;
+}
+#menu.in-game-menu .finals-progress {
+  margin-top: 8px;
+  padding-top: 6px;
+}

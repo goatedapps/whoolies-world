@@ -1,4 +1,7 @@
 import {
+  EXTRA_RIDES,
+  zipProgress,
+  ridePose,
   CLIMBS,
   SLIDES,
   SLIDE_PATHS,
@@ -8,6 +11,7 @@ import {
 import * as T from "three";
 import { COURTS, HALF_LENGTH, HALF_WIDTH, SINGLES_WIDTH } from "./match.js";
 import {
+  inParkourArea,
   COURSE_LENGTH,
   COURSE_LANES,
   COURSE_GAPS,
@@ -60,7 +64,7 @@ function texturedMaterial(name, color = "#ffffff", repeatX = 1, repeatY = 1) {
       key,
       new T.MeshLambertMaterial({
         color,
-        map: bitmap(`/textures/${name}.jpg`, repeatX, repeatY),
+        map: bitmap(`./textures/${name}.jpg`, repeatX, repeatY),
       }),
     );
   return mats.get(key);
@@ -268,7 +272,7 @@ function ellipseRing(scene, cx, cz, outerX, outerZ, innerX, innerZ, color, y) {
   scene.add(m);
 }
 function tree(scene, x, z, scale = 1) {
-  if (!clearOfVending(x, z) || (x > -108 && x < -50 && z > 104 && z < 137))
+  if (!clearOfVending(x, z) || (inParkourArea(x, z) || (x > -116 && x < -47 && z > 91 && z <= 137)))
     return;
   const forest = scene.userData.forest;
   forest.trunks.push([
@@ -430,7 +434,7 @@ function dormGable(scene, x, z, wallColor) {
   const mesh = new T.Mesh(
     new T.ShapeGeometry(shape),
     new T.MeshLambertMaterial({
-      map: bitmap("/textures/oak.jpg", 0.3, 0.3),
+      map: bitmap("./textures/oak.jpg", 0.3, 0.3),
       color: wallColor,
       side: T.DoubleSide,
     }),
@@ -458,7 +462,7 @@ function vendingMachine(parent, machine) {
       const packageMesh = new T.Mesh(
         new T.PlaneGeometry(0.62, 0.68),
         new T.MeshBasicMaterial({
-          map: bitmap(`/products/${product.asset}.jpg`),
+          map: bitmap(`./products/${product.asset}.jpg`),
         }),
       );
       packageMesh.position.set(px, y, front + 0.055);
@@ -497,7 +501,7 @@ function vendingMachine(parent, machine) {
   const dropped = new T.Mesh(
     new T.PlaneGeometry(0.55, 0.59),
     new T.MeshBasicMaterial({
-      map: bitmap("/products/water.jpg"),
+      map: bitmap("./products/water.jpg"),
       transparent: true,
     }),
   );
@@ -508,7 +512,7 @@ function vendingMachine(parent, machine) {
     remaining: 0,
     dispense(index) {
       dropped.material.map = bitmap(
-        `/products/${VENDING_PRODUCTS[index].asset}.jpg`,
+        `./products/${VENDING_PRODUCTS[index].asset}.jpg`,
       );
       dropped.position.set(
         x - 0.28 + ((index % 3) - 1) * 0.67,
@@ -574,19 +578,13 @@ function buildIslandVillage(scene) {
         4,
         3,
       );
-      textureBox(
-        scene,
-        x + side * 5.15,
-        2.6,
-        front,
-        5.6,
-        5.2,
-        0.45,
-        "oak",
-        wallColor,
-        2,
-        3,
-      );
+      const paneX = x + side * 5.3;
+      const windowWall = (cx, cy, w, h) =>
+        textureBox(scene, cx, cy, front, w, h, 0.45, "oak", wallColor, 2, 2);
+      windowWall(x + side * 5.15, 1.1, 5.6, 2.2);
+      windowWall(x + side * 5.15, 4.7, 5.6, 1);
+      windowWall(paneX - side * 2.03, 3.2, 1.25, 2);
+      windowWall(paneX + side * 2.05, 3.2, 1.3, 2);
     }
     textureBox(scene, x, 2.6, back, 16, 5.2, 0.45, "oak", wallColor, 4, 3);
     dormGable(scene, x, front, wallColor);
@@ -621,10 +619,27 @@ function buildIslandVillage(scene) {
     }
     box(scene, x, 5.3, front, 4.5, 0.5, 0.55, "#547d7c");
     for (const side of [-1, 1]) {
-      box(scene, x + side * 5.3, 3.2, front - 0.24, 2.8, 2, 0.07, "#8bc3cc");
+      const glass = new T.Mesh(
+        new T.BoxGeometry(2.8, 2, 0.065),
+        new T.MeshPhysicalMaterial({
+          color: "#c2e7f2",
+          map: bitmap("./textures/window-glass.jpg"),
+          transparent: true,
+          opacity: 0.2,
+          roughness: 0.08,
+          depthWrite: false,
+        }),
+      );
+      glass.position.set(x + side * 5.3, 3.2, front - 0.24);
+      scene.add(glass);
       box(scene, x + side * 5.3, 3.2, front - 0.3, 0.06, 2, 0.08, "#eef0df");
       box(scene, x + side * 5.3, 3.2, front - 0.3, 2.8, 0.06, 0.08, "#eef0df");
     }
+    const ceilingLight = new T.PointLight("#ffe5be", 14, 14, 2);
+    ceilingLight.position.set(x, 4.8, z);
+    scene.add(ceilingLight);
+    const fixture = box(scene, x, 4.95, z, 2.2, 0.16, 0.75, "#fff2ca");
+    fixture.material = new T.MeshBasicMaterial({ color: "#fff1c9" });
     const label = textTexture([`DORM ${dorm.index + 1}`, "Private room"], {
       width: 512,
       height: 128,
@@ -697,7 +712,7 @@ function buildIslandVillage(scene) {
     textureBox(scene, x - 5.6, 0.95, z - 3.4, 3.1, 1.9, 1.1, "oak", "#d1b7a0");
     const books = new T.Mesh(
       new T.PlaneGeometry(2.9, 1.75),
-      new T.MeshBasicMaterial({ map: bitmap("/textures/bookshelf.jpg") }),
+      new T.MeshBasicMaterial({ map: bitmap("./textures/bookshelf.jpg") }),
     );
     books.position.set(x - 5.6, 0.95, z - 2.82);
     scene.add(books);
@@ -726,7 +741,7 @@ function buildIslandVillage(scene) {
         box(scene, x - 3 + dx, 0.23, z + 1 + dz, 0.12, 0.46, 0.12, "#775e50");
     const picture = new T.Mesh(
       new T.PlaneGeometry(2.5, 1.6),
-      new T.MeshBasicMaterial({ map: bitmap("/textures/botanical-art.jpg") }),
+      new T.MeshBasicMaterial({ map: bitmap("./textures/botanical-art.jpg") }),
     );
     picture.rotation.y = Math.PI;
     picture.position.set(x - 3.7, 3.4, back - 0.24);
@@ -871,7 +886,7 @@ function buildIslandVillage(scene) {
       const x = cx + (random() - 0.5) * w,
         z = cz + (random() - 0.5) * d,
         height = 0.27 + random() * 0.32;
-      if (!clearOfVending(x, z) || (x > -108 && x < -50 && z > 104 && z < 137))
+      if (!clearOfVending(x, z) || (inParkourArea(x, z) || (x > -116 && x < -47 && z > 91 && z <= 137)))
         continue;
       const color = ["#f5b6c4", "#ffe27f", "#fff1c5", "#bb9fe1", "#ed9978"][
         i % 5
@@ -1141,14 +1156,15 @@ function buildObstacleCourse(scene) {
       flat(scene, p.x, p.z, 0.2, 2.9, "#fff6df", p.groundY + 0.02);
     }
   }
-  box(scene, 7, 1.5, -78, 0.22, 3, 0.22, "#52624d");
-  box(scene, 12, 1.5, -78, 0.22, 3, 0.22, "#52624d");
-  sign(scene, "PARKOUR COURSE", 9.5, 2.9, -78, 5.5, 0.7);
+
 }
 function buildAdventurePlayground(scene) {
   const play = new T.Group();
   scene.add(play);
-  surface(play, -79, 120.5, 56, 33, "playground-floor", 0.07, "#ffffff", 4);
+  surface(play, -81.5, 114.5, 67, 45, "playground-floor", 0.07, "#ffffff", 4);
+  fenceSegment(play, -115, 92, -115, 137);
+  fenceSegment(play, -115, 137, -48, 137);
+  fenceSegment(play, -48, 137, -48, 92);
   const steel = texturedMaterial("playground-steel", "#98a6aa", 1, 3);
   const ropeMaterial = texturedMaterial("playground-rope", "#e5d2af", 1, 5);
   const panelMaterial = texturedMaterial("playground-slide", "#ffffff", 1, 2);
@@ -1188,14 +1204,14 @@ function buildAdventurePlayground(scene) {
       0.075,
     );
   }
-  deck(-75.5, 118.75, 8.4, 5.5, 6.8);
-  deck(-90, 118.75, 9, 5.5, 9.8);
-  const bridge = slab(-82.6, 8.17, 118.45, 6.55, 0.28, 2.9, steel);
+  deck(-75.5, 126.25, 8.4, 5.5, 6.8);
+  deck(-90, 126.25, 9, 5.5, 9.8);
+  const bridge = slab(-82.6, 8.17, 126.55, 6.55, 0.28, 2.9, steel);
   bridge.rotation.z = -Math.atan2(3, 5.8);
   for (const side of [-1, 1])
     tube(
-      [-79.7, 8.0, 118.45 + side * 1.43],
-      [-85.5, 11, 118.45 + side * 1.43],
+      [-79.7, 8.0, 126.55 + side * 1.43],
+      [-85.5, 11, 126.55 + side * 1.43],
       0.09,
     );
   for (const kind of CLIMBS) {
@@ -1230,50 +1246,82 @@ function buildAdventurePlayground(scene) {
       (p.z + p.landingZ) / 2,
       1.5,
       0.2,
-      p.landingZ - p.z,
+      Math.abs(p.landingZ - p.z),
       steel,
     );
   }
   for (const kind of SLIDES) {
-    const points = SLIDE_PATHS[kind];
-    const width = kind === "cubeSlide" ? 2.6 : 2.2;
-    for (let i = 1; i < points.length; i++) {
-      const a = new T.Vector3(...points[i - 1]),
-        b = new T.Vector3(...points[i]);
-      const delta = b.clone().sub(a),
-        mid = a.clone().add(b).multiplyScalar(0.5);
-      const segment = new T.Group();
-      segment.position.copy(mid);
-      segment.quaternion.setFromUnitVectors(
-        new T.Vector3(0, 0, 1),
-        delta.clone().normalize(),
-      );
-      play.add(segment);
-      const length = delta.length() + 0.12;
-      const base = box(segment, 0, -0.1, 0, width, 0.2, length, "#ffffff");
-      base.material = panelMaterial;
-      for (const side of [-1, 1]) {
-        const wall = box(
-          segment,
-          side * (width / 2 - 0.08),
-          kind === "cubeSlide" ? 1.22 : 0.35,
-          0,
-          0.15,
-          kind === "cubeSlide" ? 2.6 : 0.75,
-          length,
-          "#ffffff",
+    const points = SLIDE_PATHS[kind].map((p) => new T.Vector3(...p));
+    const closed = kind === "cubeSlide",
+      radius = closed ? 1.45 : 1.24;
+    const ringCount = closed ? 32 : 18,
+      vertices = [],
+      uv = [],
+      indices = [];
+    for (let i = 0; i < points.length; i++) {
+      const current = points[i];
+      const tangent = points[Math.min(i + 1, points.length - 1)]
+        .clone()
+        .sub(points[Math.max(i - 1, 0)]);
+      const side = new T.Vector3(tangent.z, 0, -tangent.x).normalize();
+      for (let j = 0; j <= ringCount; j++) {
+        const angle = closed
+          ? -Math.PI / 2 + (j / ringCount) * Math.PI * 2
+          : -Math.PI / 2 - Math.PI * 0.48 + (j / ringCount) * Math.PI * 0.96;
+        const offset = side.clone().multiplyScalar(radius * Math.cos(angle));
+        vertices.push(
+          current.x + offset.x,
+          current.y + radius + radius * Math.sin(angle),
+          current.z + offset.z,
         );
-        wall.material = panelMaterial;
+        uv.push(j / ringCount, i);
+        if (i > 0 && j > 0) {
+          const a = i * (ringCount + 1) + j,
+            b = a - 1,
+            c = a - (ringCount + 1),
+            d = c - 1;
+          indices.push(a, b, c, b, d, c);
+        }
       }
-      if (kind === "cubeSlide") {
-        const roof = box(segment, 0, 2.5, 0, width, 0.15, length, "#ffffff");
-        roof.material = panelMaterial;
-      }
+    }
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new T.Float32BufferAttribute(vertices, 3),
+    );
+    geometry.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const slideMat = texturedMaterial(
+      "playground-curved",
+      "#ffffff",
+      1,
+      1,
+    ).clone();
+    slideMat.side = T.DoubleSide;
+    play.add(new T.Mesh(geometry, slideMat));
+    for (let i = 1; i < points.length; i++) {
+      const mid = points[i - 1].clone().add(points[i]).multiplyScalar(0.5);
       tube(
         [mid.x, 0.1, mid.z],
         [mid.x, Math.max(0.2, mid.y - 0.15), mid.z],
         0.12,
       );
+    }
+    // Reinforced rectangular join plates and continuous rounded shell at every bend.
+    for (let i = 1; i < points.length - 1; i++) {
+      const point = points[i];
+      const brace = box(
+        play,
+        point.x,
+        point.y - 0.12,
+        point.z,
+        1.6,
+        0.22,
+        0.38,
+        "#ffffff",
+      );
+      brace.material = steel;
     }
   }
   const swing = PLAYGROUND.swing;
@@ -1355,7 +1403,94 @@ function buildAdventurePlayground(scene) {
     for (const side of [-1, 1])
       box(rail, side * 0.52, 0.38, 1.9, 0.14, 0.75, 0.14, "#647984");
   }
-  return { swingSeat, roundabout };
+  const timber = texturedMaterial("nautical-timber", "#ffffff", 2, 2);
+  const marine = texturedMaterial("nautical-metal", "#ffffff", 2, 1);
+  const coral = texturedMaterial("ride-coral", "#ffffff", 1, 1);
+  const rubber = texturedMaterial("ride-rubber", "#ffffff", 1, 1);
+  const extras = {};
+  function part(parent, x, y, z, w, h, d, material) {
+    const model = softBox(parent, x, y, z, w, h, d, "#ffffff");
+    model.material = material;
+    return model;
+  }
+  function beam(a, b, radius = 0.12) { return tube(a, b, radius, coral); }
+  function hull(parent, w, h, d) {
+    const mesh = new T.Mesh(new T.SphereGeometry(1, 32, 20, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), marine);
+    mesh.scale.set(w / 2, h, d / 2);
+    parent.add(mesh);
+    part(parent, 0, 0, 0, w, 0.16, d, timber);
+    for (const side of [-1, 1]) {
+      part(parent, 0, 0.45, side * (d / 2 - 0.12), w * 0.83, 0.8, 0.22, marine);
+      part(parent, side * (w / 2 - 0.3), 0.45, 0, 0.22, 0.8, d * 0.7, marine);
+    }
+  }
+  for (const kind of EXTRA_RIDES) {
+    const p = PLAYGROUND[kind], group = new T.Group();
+    play.add(group);
+    extras[kind] = group;
+    if (kind === "seesaw") {
+      group.position.set(p.x, 1.15, p.z);
+      beam([p.x, 0.1, p.z - 0.75], [p.x, 1.15, p.z], 0.22);
+      beam([p.x, 0.1, p.z + 0.75], [p.x, 1.15, p.z], 0.22);
+      part(group, 0, 0, 0, 6.4, 0.22, 0.38, coral);
+      for (const side of [-1, 1]) {
+        part(group, side * 2.7, 0.16, 0, 0.9, 0.22, 0.84, rubber);
+        part(group, side * 2.15, 0.53, 0, 0.16, 0.9, 0.16, steel);
+        part(group, side * 2.15, 0.97, 0, 0.15, 0.13, 0.85, steel);
+      }
+    } else if (kind === "spring" || kind === "springTwo") {
+      group.position.set(p.x, 1.3, p.z);
+      const coil = [];
+      for (let i = 0; i <= 96; i++) {
+        const angle = i / 96 * Math.PI * 14;
+        coil.push(new T.Vector3(p.x + Math.cos(angle) * 0.33, 0.15 + i / 96 * 1.15, p.z + Math.sin(angle) * 0.33));
+      }
+      play.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(coil), 100, 0.078, 8, false), steel));
+      part(group, 0, 0.13, 0, 1.15, 0.42, 1.85, kind === "spring" ? coral : marine);
+      part(group, 0, 0.36, 0, 0.84, 0.18, 0.8, rubber);
+      part(group, 0, 0.53, -0.68, 0.3, 0.95, 0.48, marine);
+      part(group, 0, 0.98, -0.68, 1.05, 0.13, 0.14, steel);
+    } else if (kind === "boat") {
+      group.position.set(p.x, 3.8, p.z);
+      for (const side of [-1, 1]) {
+        for (const end of [-1, 1])
+          beam([p.x + side * 2.3, 0.1, p.z + end * 2.8], [p.x + side * 2.3, 3.8, p.z], 0.19);
+        part(group, side * 1.5, -1.2, 0, 0.16, 2.5, 0.16, steel);
+      }
+      tube([p.x - 2.4, 3.8, p.z], [p.x + 2.4, 3.8, p.z], 0.18);
+      const shipBody = new T.Group();
+      shipBody.position.y = -2.55;
+      group.add(shipBody);
+      hull(shipBody, 3.6, 0.65, 5.5);
+      part(shipBody, 0, 0.15, 0, 2.6, 0.25, 0.9, rubber);
+    } else if (kind === "ship") {
+      group.position.set(p.x, 1.45, p.z);
+      hull(group, 6.5, 1.0, 3.6);
+      part(group, 0, 0.15, 0, 1.9, 0.3, 1.2, timber);
+      part(group, -1.8, 1.2, 0, 0.22, 2.4, 0.22, timber);
+      part(group, -1.8, 2.4, 0, 0.18, 1.4, 1.5, coral);
+      part(group, 1.8, 0.6, 0, 0.14, 1.2, 0.14, steel);
+      const wheel = new T.Mesh(new T.TorusGeometry(0.52, 0.075, 10, 24), timber);
+      wheel.rotation.y = Math.PI / 2;
+      wheel.position.set(1.8, 1.3, 0);
+      group.add(wheel);
+      for (let rung = 0; rung < 4; rung++)
+        part(group, 0, -0.95 + rung * 0.32, 2.1, 1.3, 0.13, 0.55, timber);
+    } else if (kind === "zipline") {
+      for (const [x, h] of [[p.x, 7], [p.endX, 3.8]]) {
+        beam([x, 0.1, p.z], [x, h, p.z], 0.22);
+        beam([x, 0.1, p.z + 2.6], [x, h, p.z], 0.14);
+      }
+      tube([p.x, 7, p.z], [p.endX, 3.8, p.z], 0.055, steel);
+      for (let y = 0.4; y < 6.5; y += 0.45)
+        tube([p.x, y, p.z], [p.x, y, p.z + 1.4], 0.06, steel);
+      part(group, 0, 0, 0, 0.4, 0.22, 0.34, steel);
+      part(group, 0, -0.48, 0, 0.12, 0.86, 0.12, steel);
+      part(group, 0, -0.92, 0, 1.0, 0.14, 0.15, rubber);
+      group.position.set(p.x, 7, p.z);
+    }
+  }
+  return { swingSeat, roundabout, extras };
 }
 export function buildWorld(scene) {
   scene.userData.forest = { trunks: [], leaves: [] };
@@ -1388,7 +1523,7 @@ export function buildWorld(scene) {
   for (const z of [-32, 34]) flat(scene, 0, z, 172, 5, "#c6c9aa", 0.01);
   const cx = COURTS.stadium;
   flat(scene, cx, 0, 68, 138, "#647e82", 0.035);
-  for (const z of [-49, 49]) {
+  for (const z of [49]) {
     flat(scene, cx, z, 58, 25, "#91a5a5", 0.065);
     stripe(scene, cx, z, 58, 0.12, "#d9e3d3");
     for (const side of [-1, 1]) {
@@ -1613,14 +1748,67 @@ export function buildWorld(scene) {
     if (cheerTime >= duration) cheerTime = -1;
   }
   for (const x of [cx - 34, cx + 34]) {
-    for (const z of [-48, 48]) box(scene, x, 6, z, 0.8, 12, 40, "#6d8d97");
+    box(scene, x, 6, -48, 0.8, 12, 40, "#6d8d97");
+    if (x < cx) box(scene, x, 6, 48, 0.8, 12, 40, "#6d8d97");
+    else {
+      box(scene, x, 6, 54.5, 0.8, 12, 27, "#6d8d97");
+      box(scene, x, 10, 34.5, 0.8, 4, 13, "#6d8d97");
+    }
     box(scene, x, 6, 0, 0.8, 12, 46, "#6d8d97");
+    for (const z of [-25, 25]) box(scene, x, 6, z, 0.8, 12, 5.2, "#6d8d97");
     for (let z = -65; z <= 65; z += 13)
-      box(scene, x, 10, z, 1.2, 20, 1.2, "#315466");
+      if (x < cx || z < 28 || z > 41) box(scene, x, 10, z, 1.2, 20, 1.2, "#315466");
   }
   box(scene, cx, 6, -69, 68, 12, 0.8, "#6c8a98");
-  for (const side of [-1, 1])
-    box(scene, cx + side * 23, 6, 69, 22, 12, 0.8, "#638592");
+  surface(scene, cx, -53, 65, 30, "oak", 0.075, "#e5d2b4", 4);
+  for (const side of [-1, 1]) {
+    for (const z of [-47, -60]) {
+      const x = cx + side * 16;
+      softBox(scene, x, 0.6, z, 6, 0.85, 2.1, "#416775");
+      softBox(scene, x, 1.35, z - 0.8, 6, 1.45, 0.5, "#416775");
+      for (const dx of [-2.8, 2.8])
+        softBox(scene, x + dx, 1, z, 0.45, 0.9, 2.1, "#648f8e");
+      for (const dx of [-1.95, 0, 1.95])
+        softBox(scene, x + dx, 1.0, z, 1.8, 0.22, 1.5, "#9bbab7");
+      textureBox(scene, x, 0.62, z + 3.1, 3.3, 0.22, 1.8, "oak", "#d3b99a");
+      for (const dx of [-1.3, 1.3])
+        for (const dz of [-0.6, 0.6])
+          box(scene, x + dx, 0.31, z + 3.1 + dz, 0.17, 0.62, 0.17, "#6a5b4b");
+    }
+    pottedPlant(scene, cx + side * 28, -64);
+    const lampX = cx + side * 24;
+    box(scene, lampX, 1.65, -67.9, 0.22, 3.3, 0.22, "#8c7257");
+    softBox(scene, lampX, 3.25, -67.9, 1.25, 0.7, 1.05, "#f3d9af");
+    const lamp = new T.PointLight("#ffe6bd", 40, 19, 2);
+    lamp.position.set(lampX, 3.1, -67.5);
+    scene.add(lamp);
+  }
+  textureBox(scene, -47.5, 5, -37, 59, 10, 0.55, "oak", "#d7c6ad", 6, 2);
+  textureBox(scene, -13.5, 7.5, -37, 9, 5, 0.55, "oak", "#d7c6ad");
+  sign(scene, "PLAYERS LOUNGE", -13.5, 6.1, -36.65, 7.2, 0.65);
+  const loungeTV = textTexture(["SHUTTLE GROUNDS", "PLAYERS LOUNGE"], {
+    width: 768,
+    height: 432,
+    fontSize: 49,
+    background: "#142a32",
+  });
+  for (const side of [-1, 1]) {
+    const x = cx + side * 16;
+    const back = softBox(scene, x, 5.25, -37.49, 7.4, 4.25, 0.24, "#182125");
+    const screen = new T.Mesh(
+      new T.PlaneGeometry(7.15, 4),
+      new T.MeshBasicMaterial({ map: loungeTV.texture }),
+    );
+    screen.rotation.y = Math.PI;
+    screen.position.set(x, 5.25, -37.64);
+    scene.add(screen);
+    box(scene, x, 3.14, -37.68, 0.13, 0.05, 0.06, "#8ce4b5");
+  }
+
+  surface(scene, cx - 16, -52, 10, 11, "patterned-rug", 0.11, "#d6ddec", 6);
+  surface(scene, cx + 16, -52, 10, 11, "patterned-rug", 0.11, "#d6ddec", 6);
+
+  box(scene, cx, 6, 69, 68, 12, 0.8, "#638592");
   for (const x of [cx - 31, cx + 31])
     box(scene, x, 18, 0, 4, 1.2, 139, "#31566a");
   for (let z = -65; z <= 65; z += 13) {
@@ -1629,7 +1817,8 @@ export function buildWorld(scene) {
       box(scene, x, 18, z, 5, 0.25, 0.65, "#f3e8b1");
   }
   box(scene, cx, 19, 0, 68, 0.55, 139, "#698b99");
-  sign(scene, "SHUTTLE ARENA", cx, 11, 69.6, 23, 4);
+  sign(scene, "SHUTTLE ARENA", -8.45, 10.5, 34.5, 12, 2.7, Math.PI / 2);
+  flat(scene, -4.5, 34.5, 9, 12.6, "#d2c1a3", 0.08);
   const score = textTexture(
     ["TEAM A    00     00    TEAM B", "BEST OF THREE"],
     {
@@ -1685,7 +1874,7 @@ export function buildWorld(scene) {
       box(scene, x, 0.91, z, 3, 0.14, 1, "#d8c6a1");
     }
   const village = buildIslandVillage(scene);
-  const { swingSeat, roundabout } = buildAdventurePlayground(scene);
+  const { swingSeat, roundabout, extras } = buildAdventurePlayground(scene);
   const cardModels = new Map();
   function updateCards(players) {
     const dropped = players.filter((p) => p.inventory?.droppedCard);
@@ -1730,6 +1919,20 @@ export function buildWorld(scene) {
       swingSeat.rotation.x = swingAngle;
       roundabout.rotation.y = roundAngle;
     },
+    showDockedShip(visible) { extras.ship.visible = visible; },
+    updateExtraRide(kind, time) {
+      for (const [name, group] of Object.entries(extras)) {
+        if (name === "ship") continue;
+        const active = name === kind;
+        const pose = ridePose(name, active ? time : 0);
+        if (name === "zipline") {
+          const p = PLAYGROUND.zipline;
+          const travel = active ? zipProgress(time) : 0;
+          group.position.set(pose.x, 7 - 3.2 * travel, p.z);
+        } else if (name === "seesaw") group.rotation.z = pose.angle;
+        else group.rotation.x = pose.angle;
+      }
+    },
     updateCards,
     update(dt) {
       village.update(dt);
@@ -1762,6 +1965,30 @@ export function buildWorld(scene) {
       }
     },
     updateScore(match) {
+      const tv = loungeTV.ctx,
+        tw = loungeTV.canvas.width,
+        th = loungeTV.canvas.height;
+      tv.fillStyle = "#142a32";
+      tv.fillRect(0, 0, tw, th);
+      tv.textAlign = "center";
+      tv.fillStyle = "#9ce8bb";
+      tv.font = "bold 34px system-ui";
+      tv.fillText(match ? "LIVE BADMINTON" : "SHUTTLE GROUNDS", tw / 2, 75);
+      tv.fillStyle = "#f5f8f6";
+      tv.font = "bold 66px system-ui";
+      tv.fillText(
+        match ? `${match.scores[0]}  :  ${match.scores[1]}` : "Players lounge",
+        tw / 2,
+        225,
+      );
+      tv.font = "bold 30px system-ui";
+      tv.fillText(
+        match ? "TEAM A             TEAM B" : "Welcome to the arena",
+        tw / 2,
+        320,
+      );
+      loungeTV.texture.needsUpdate = true;
+
       const ctx = score.ctx,
         w = score.canvas.width,
         h = score.canvas.height;
@@ -1791,6 +2018,221 @@ export function buildWorld(scene) {
   };
 }
 
+export function createVehicle(scene, kind) {
+  const group = new T.Group();
+  scene.add(group);
+  const frame = new T.MeshStandardMaterial({
+    map: bitmap(
+      kind === "bicycle"
+        ? "./textures/bike-enamel.jpg"
+        : "./textures/scooter-finish.jpg",
+    ),
+    metalness: 0.45,
+    roughness: 0.34,
+  });
+  const alloy = new T.MeshStandardMaterial({
+    map: bitmap("./textures/vehicle-alloy.jpg"),
+    metalness: 0.65,
+    roughness: 0.31,
+  });
+  const grip = texturedMaterial("vehicle-grip", "#ffffff", 1, 2);
+  const wood = texturedMaterial("skate-maple", "#ffffff", 1, 2);
+  const rubber = texturedMaterial("vehicle-tread", "#ffffff", 2, 1);
+  const wheels = [];
+  function body(x, y, z, w, h, d, mat = frame) {
+    const part = softBox(group, x, y, z, w, h, d, "#ffffff");
+    part.material = mat;
+    return part;
+  }
+  function rod(parent, a, b, r, mat) {
+    const start = new T.Vector3(...a),
+      end = new T.Vector3(...b),
+      delta = end.clone().sub(start);
+    const mesh = new T.Mesh(
+      new T.CylinderGeometry(r, r, delta.length(), 16),
+      mat,
+    );
+    mesh.position.copy(start.add(end).multiplyScalar(0.5));
+    mesh.quaternion.setFromUnitVectors(
+      new T.Vector3(0, 1, 0),
+      delta.normalize(),
+    );
+    parent.add(mesh);
+    return mesh;
+  }
+  function bar(a, b, r = 0.055, mat = frame) {
+    return rod(group, a, b, r, mat);
+  }
+  function wheel(x, y, z, radius, spokes = false) {
+    const wheelGroup = new T.Group();
+    wheelGroup.position.set(x, y, z);
+    group.add(wheelGroup);
+    const thickness = radius > 0.4 ? 0.062 : 0.075;
+    const tire = new T.Mesh(
+      new T.TorusGeometry(radius - thickness, thickness, 14, 44),
+      rubber,
+    );
+    tire.rotation.y = Math.PI / 2;
+    wheelGroup.add(tire);
+    const rim = new T.Mesh(
+      new T.TorusGeometry(radius - thickness * 1.45, 0.023, 8, 40),
+      alloy,
+    );
+    rim.rotation.y = Math.PI / 2;
+    wheelGroup.add(rim);
+    const hub = new T.Mesh(
+      new T.CylinderGeometry(
+        spokes ? 0.085 : radius * 0.72,
+        spokes ? 0.085 : radius * 0.72,
+        spokes ? 0.13 : 0.11,
+        24,
+      ),
+      alloy,
+    );
+    hub.rotation.z = Math.PI / 2;
+    wheelGroup.add(hub);
+    if (spokes)
+      for (let i = 0; i < 14; i++) {
+        const a = (i * Math.PI * 2) / 14;
+        rod(
+          wheelGroup,
+          [i % 2 ? 0.06 : -0.06, 0, 0],
+          [0, Math.cos(a) * (radius - 0.09), Math.sin(a) * (radius - 0.09)],
+          0.012,
+          alloy,
+        );
+      }
+    wheels.push({ group: wheelGroup, radius });
+  }
+  if (kind === "skateboard") {
+    body(0, 0.27, 0, 0.76, 0.09, 1.73, wood);
+    body(0, 0.325, 0, 0.71, 0.045, 1.73, grip);
+    for (const side of [-1, 1]) {
+      const tail = body(0, 0.38, side * 0.86, 0.7, 0.085, 0.42, wood);
+      tail.rotation.x = -side * 0.27;
+      const top = body(0, 0.43, side * 0.86, 0.66, 0.035, 0.38, grip);
+      top.rotation.x = -side * 0.27;
+      body(0, 0.235, side * 0.61, 0.38, 0.1, 0.2, alloy);
+      bar([-0.42, 0.14, side * 0.61], [0.42, 0.14, side * 0.61], 0.045, alloy);
+      for (const x of [-0.39, 0.39]) wheel(x, 0.14, side * 0.61, 0.14);
+    }
+  } else if (kind === "scooter") {
+    body(0, 0.32, 0, 0.58, 0.16, 1.7, frame);
+    body(0, 0.415, 0, 0.52, 0.045, 1.54, grip);
+    wheel(0, 0.29, -0.99, 0.29);
+    wheel(0, 0.29, 0.92, 0.29);
+    for (const side of [-1, 1]) {
+      bar([side * 0.13, 0.29, -0.99], [side * 0.09, 0.66, -0.92], 0.055, alloy);
+      bar([side * 0.13, 0.29, 0.92], [side * 0.13, 0.4, 0.63], 0.055, alloy);
+    }
+    bar([0, 0.58, -0.94], [0, 1.9, -0.8], 0.078);
+    bar([-0.47, 1.9, -0.8], [0.47, 1.9, -0.8], 0.045, alloy);
+    for (const side of [-1, 1])
+      bar([side * 0.29, 1.9, -0.8], [side * 0.47, 1.9, -0.8], 0.065, grip);
+    body(0, 0.56, 0.91, 0.24, 0.11, 0.22, frame);
+    body(0, 1.54, -0.87, 0.18, 0.14, 0.08, material("#f8e4af"));
+  } else if (kind === "motorcycle") {
+    wheel(0, 0.61, -1.45, 0.61);
+    wheel(0, 0.61, 1.45, 0.61);
+    body(0, 0.82, 0.28, 0.65, 0.66, 1.65, alloy);
+    body(0, 1.2, -0.4, 0.7, 0.56, 1.05, frame);
+    body(0, 1.36, 0.35, 0.55, 0.19, 0.92, grip);
+    body(0, 1.16, 1.05, 0.64, 0.24, 0.7, frame);
+    for (const side of [-1, 1]) {
+      bar([side * 0.19, 0.61, -1.45], [side * 0.19, 1.68, -0.95], 0.09, alloy);
+      bar([side * 0.19, 0.61, 1.45], [side * 0.19, 1.12, 0.3], 0.09, alloy);
+      bar([side * 0.4, 0.63, 0.2], [side * 0.4, 0.63, 1.32], 0.08, alloy);
+    }
+    bar([-0.55, 1.75, -0.94], [0.55, 1.75, -0.94], 0.07, grip);
+    body(0, 1.51, -1.15, 0.48, 0.38, 0.24, material("#fff3ba"));
+    body(0, 1.14, 1.43, 0.47, 0.18, 0.1, material("#b93f48"));
+  } else if (kind === "car") {
+    for (const x of [-1.12, 1.12])
+      for (const z of [-1.65, 1.65]) wheel(x, 0.5, z, 0.5);
+    body(0, 0.56, 0, 2.35, 0.55, 4.55, frame);
+    body(0, 0.93, -1.35, 2.2, 0.45, 1.65, frame);
+    body(0, 0.95, 1.45, 2.22, 0.48, 1.32, frame);
+    for (const side of [-1, 1]) {
+      body(side * 1.05, 1.01, 0.05, 0.2, 0.64, 1.55, frame);
+      body(side * 0.67, 0.93, -2.19, 0.65, 0.21, 0.12, material("#fff2c2"));
+      body(side * 0.7, 0.96, 2.15, 0.61, 0.21, 0.12, material("#c84045"));
+    }
+    body(0, 0.81, 0.15, 0.88, 0.25, 0.83, grip);
+    body(0, 1.35, 0.56, 0.88, 0.86, 0.22, grip);
+    body(0, 1.23, -0.65, 0.55, 0.15, 0.15, alloy);
+    const steering = new T.Mesh(new T.TorusGeometry(0.3, 0.06, 10, 24), grip);
+    steering.position.set(0, 1.38, -0.65);
+    steering.rotation.x = -0.45;
+    group.add(steering);
+    const glass = new T.Mesh(new T.BoxGeometry(2.1, 0.73, 0.08), new T.MeshPhysicalMaterial({ color: "#add7e9", transparent: true, opacity: 0.36, roughness: 0.12 }));
+    glass.position.set(0, 1.56, -0.93);
+    glass.rotation.x = -0.26;
+    group.add(glass);
+  } else if (kind === "ship") {
+    const marine = texturedMaterial("nautical-metal", "#ffffff", 2, 1);
+    const timber = texturedMaterial("nautical-timber", "#ffffff", 2, 2);
+    const hull = new T.Mesh(new T.SphereGeometry(1, 32, 20, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), marine);
+    hull.scale.set(1.8, 1.1, 3.25);
+    hull.position.y = 1.45;
+    group.add(hull);
+    body(0, 1.45, 0, 3.6, 0.18, 6.5, timber);
+    body(0, 1.62, 0.2, 1.6, 0.26, 0.9, timber);
+    for (const side of [-1, 1]) {
+      body(side * 1.57, 1.9, 0, 0.19, 0.8, 5.3, marine);
+      for (const z of [-1.65, 1.65]) wheel(side * 1.2, 0.48, z, 0.48);
+    }
+    body(0, 2.0, -0.95, 0.17, 1.1, 0.17, alloy);
+    const steering = new T.Mesh(new T.TorusGeometry(0.45, 0.07, 10, 32), timber);
+    steering.position.set(0, 2.38, -0.95);
+    group.add(steering);
+    body(0, 2.7, 2.0, 0.18, 2.4, 0.18, timber);
+    body(0, 3.65, 2.0, 1.4, 0.85, 0.17, texturedMaterial("ride-coral"));
+  } else {
+    wheel(0, 0.57, -1.15, 0.57, true);
+    wheel(0, 0.57, 1.15, 0.57, true);
+    const crank = [0, 0.62, 0.04],
+      seat = [0, 1.4, 0.28],
+      stem = [0, 1.43, -0.7];
+    bar(seat, stem, 0.085);
+    bar(stem, crank, 0.085);
+    bar(crank, seat, 0.072);
+    for (const side of [-1, 1]) {
+      bar([side * 0.13, 0.57, -1.15], stem, 0.055, alloy);
+      bar([side * 0.13, 0.57, 1.15], seat, 0.052);
+      bar([side * 0.13, 0.57, 1.15], crank, 0.052);
+      bar(crank, [side * 0.32, 0.63, 0.04], 0.05, alloy);
+      body(side * 0.35, 0.63, 0.04, 0.2, 0.07, 0.31, grip);
+    }
+    bar(seat, [0, 1.52, 0.28], 0.064, alloy);
+    body(0, 1.52, 0.25, 0.43, 0.13, 0.68, grip);
+    bar(stem, [0, 1.8, -0.83], 0.055, alloy);
+    bar([-0.5, 1.82, -0.83], [0.5, 1.82, -0.83], 0.05, alloy);
+    for (const side of [-1, 1])
+      bar([side * 0.31, 1.82, -0.83], [side * 0.51, 1.82, -0.83], 0.072, grip);
+    const chainring = new T.Mesh(
+      new T.CylinderGeometry(0.18, 0.18, 0.045, 28),
+      alloy,
+    );
+    chainring.rotation.z = Math.PI / 2;
+    chainring.position.set(0.12, 0.63, 0.04);
+    group.add(chainring);
+    body(0, 1.47, -0.85, 0.22, 0.19, 0.18, material("#f8dfa0"));
+    body(0, 1.22, 0.53, 0.26, 0.11, 0.08, material("#c84045"));
+  }
+  let lastPosition = null;
+  group.userData.moveTo = (position) => {
+    const distance = lastPosition
+      ? Math.hypot(position.x - lastPosition.x, position.z - lastPosition.z)
+      : 0;
+    if (distance < 5)
+      for (const wheel of wheels)
+        wheel.group.rotation.x -= distance / wheel.radius;
+    lastPosition = { x: position.x, z: position.z };
+    group.position.set(position.x, position.y, position.z);
+    group.rotation.y = -position.yaw;
+  };
+  return group;
+}
 export function createAvatar(scene, appearance, name, team) {
   const group = new T.Group();
   scene.add(group);
@@ -1895,7 +2337,7 @@ export function createAvatar(scene, appearance, name, team) {
   const productLabel = new T.Mesh(
     new T.PlaneGeometry(0.27, 0.3),
     new T.MeshBasicMaterial({
-      map: bitmap("/products/water.jpg"),
+      map: bitmap("./products/water.jpg"),
       side: T.DoubleSide,
     }),
   );
@@ -1988,6 +2430,12 @@ export function createAvatar(scene, appearance, name, team) {
       if (p.hanging) {
         racket.visible = false;
         arms[0].rotation.x = arms[1].rotation.x = Math.PI * 0.93;
+      } else if (p.vehicle) {
+        racket.visible = false;
+        arms[0].rotation.x = arms[1].rotation.x =
+          p.vehicle === "scooter" ? 1.4 : p.vehicle === "ship" ? 1.15 : 0.9;
+        legs[0].rotation.x = legs[1].rotation.x =
+          p.vehicle === "bicycle" || p.vehicle === "motorcycle" ? 0.55 : p.vehicle === "car" || p.vehicle === "ship" ? Math.PI / 2 : 0;
       } else if (p.sitting) {
         legs[0].rotation.x = legs[1].rotation.x = Math.PI / 2;
         arms[0].rotation.x = arms[1].rotation.x = 0.7;
@@ -2017,7 +2465,7 @@ export function createAvatar(scene, appearance, name, team) {
         if (displayedProduct !== product) {
           displayedProduct = product;
           productLabel.material.map = bitmap(
-            `/products/${VENDING_PRODUCTS[product].asset}.jpg`,
+            `./products/${VENDING_PRODUCTS[product].asset}.jpg`,
           );
           packet.material = material(
             [
@@ -2104,7 +2552,7 @@ export function createPet(scene, appearance, owner) {
   const fur =
       appearance.petColor === breed.color
         ? new T.MeshLambertMaterial({
-            map: bitmap(`/pet-art/${breed.asset}-fur.jpg`, 2, 2),
+            map: bitmap(`./pet-art/${breed.asset}-fur.jpg`, 2, 2),
             color: "#ffffff",
           })
         : texturedMaterial("fur", color, 1.5, 1.5),

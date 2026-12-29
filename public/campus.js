@@ -1,6 +1,6 @@
-import { PLAYGROUND, CLIMBS } from "./playground.js";
+import { PLAYGROUND, PLAYGROUND_BOUNDS, CLIMBS, SLIDES, SLIDE_PATHS } from "./playground.js";
 export { PLAYGROUND } from "./playground.js";
-import { COURSE_LANES, HURDLES, coursePosition } from "./obstacles.js";
+import { COURSE_LANES, HURDLES, coursePosition, inParkourArea } from "./obstacles.js";
 import { solidBox, constrainSolidMove } from "./collision.js";
 export const CAMPUS_BOUNDS = { minX: -118, maxX: 118, minZ: -104, maxZ: 138 };
 export const MAX_ENERGY = 5;
@@ -22,9 +22,22 @@ export const clearOfVending = (x, z) =>
   VENDING.every((machine) => Math.hypot(x - machine.x, z - machine.z) > 5.5);
 export const COURTSIDE_SEATS = [31, 55]
   .flatMap((x) => [-21, 21].map((z) => ({ x, z, yaw: 0 })))
-  .concat([-66, -20].flatMap((x) => [-49, 49].map((z) => ({ x, z, yaw: 0 }))));
+  .concat([-66, -20].flatMap((x) => [49].map((z) => ({ x, z, yaw: 0 }))))
+  .concat(
+    [-59, -27].flatMap((x) =>
+      [-47, -60].flatMap((z) =>
+        [-1.95, 0, 1.95].map((offset) => ({
+          x: x + offset,
+          z,
+          yaw: Math.PI,
+          height: 1.11,
+          lounge: true,
+        })),
+      ),
+    ),
+  );
 export const ENERGY_RECOVERY = MAX_ENERGY * 0.03;
-export const ENERGY_RECOVERY_INTERVAL = 10000;
+export const ENERGY_RECOVERY_INTERVAL = 5000;
 export const petBedPosition = (dorm) => ({
   x: dorm.bedX + 2.75,
   z: dorm.bedZ - 0.8,
@@ -52,6 +65,10 @@ export const GATE = { z: 80, halfWidth: 6.5 };
 
 const walls = [
   { axis: "x", at: -90, min: -80, max: 80 },
+  { axis: "x", at: PLAYGROUND_BOUNDS.minX, min: 92, max: 137 },
+  { axis: "x", at: PLAYGROUND_BOUNDS.maxX, min: 92, max: 137 },
+  { axis: "z", at: 137, min: -115, max: -48 },
+  { axis: "z", at: -37, min: -77, max: -18 },
   { axis: "x", at: 90, min: -80, max: 80 },
   { axis: "z", at: -80, min: -90, max: 90 },
   { axis: "z", at: 80, min: -90, max: -GATE.halfWidth },
@@ -60,7 +77,7 @@ const walls = [
 export const CAMPUS_SOLIDS = [];
 const solid = (x, z, w, d) => CAMPUS_SOLIDS.push(solidBox(x, z, w, d));
 const treeSolid = (x, z, w, d) => {
-  if (clearOfVending(x, z) && !(x > -108 && x < -50 && z > 104 && z < 137))
+  if (clearOfVending(x, z) && !inParkourArea(x, z) && !(x > -116 && x < -47 && z > 91 && z <= 137))
     solid(x, z, w, d);
 };
 for (let lane = 0; lane < COURSE_LANES; lane++)
@@ -83,9 +100,46 @@ for (const side of [-1, 1]) {
 }
 for (const kind of CLIMBS) {
   const p = PLAYGROUND[kind];
-  solid(p.x, p.z - 0.32, 0.35, 0.35);
+  solid(p.x, p.z + 0.32, 0.35, 0.35);
 }
 solid(PLAYGROUND.carousel.x, PLAYGROUND.carousel.z, 4.6, 4.6);
+for (const [kind, w, d] of [["seesaw", 6.4, 1.1], ["spring", 1.3, 1.6], ["springTwo", 1.3, 1.6], ["boat", 4.5, 6.6], ["ship", 6.4, 3.6]]) {
+  const p = PLAYGROUND[kind];
+  solid(p.x, p.z, w, d);
+}
+for (const x of [PLAYGROUND.zipline.x, PLAYGROUND.zipline.endX]) solid(x, PLAYGROUND.zipline.z, 0.7, 0.7);
+for (const kind of SLIDES) {
+  const points = SLIDE_PATHS[kind];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1],
+      b = points[i];
+    const x = (a[0] + b[0]) / 2,
+      z = (a[2] + b[2]) / 2;
+    solid(x, z, 0.35, 0.35);
+    if (Math.min(a[1], b[1]) < 2.8)
+      solid(x, z, Math.abs(b[0] - a[0]) + 2.5, Math.abs(b[2] - a[2]) + 2.5);
+  }
+}
+for (const tower of [
+  { x: -75.5, w: 8.4 },
+  { x: -90, w: 9 },
+])
+  for (const side of [-1, 1])
+    for (const edge of [-1, 1])
+      solid(
+        tower.x + side * (tower.w / 2 - 0.22),
+        126.25 + edge * 2.53,
+        0.35,
+        0.35,
+      );
+for (const side of [-1, 1]) {
+  for (const z of [-47, -60]) {
+    solid(-43 + side * 16, z, 6, 2.1);
+    solid(-43 + side * 16, z + 3.1, 3.3, 1.8);
+  }
+  solid(-43 + side * 28, -64, 0.9, 0.9);
+  solid(-43 + side * 24, -67.9, 1.25, 1.05);
+}
 for (const dorm of DORMS) {
   solid(dorm.bedX, dorm.bedZ, 2.7, 4.7);
   solid(dorm.x, dorm.z + 8.65, 2.6, 1.32);
@@ -98,7 +152,7 @@ for (const dorm of DORMS) {
 }
 for (const side of [-1, 1]) {
   solid(-43 + side * 19, 0, 17.4, 43);
-  for (const z of [-49, 49]) {
+  for (const z of [49]) {
     solid(-43 + side * 23, z, 7, 1.7);
     solid(-43 + side * 15, z, 0.45, 0.45);
   }
@@ -137,17 +191,14 @@ for (const dorm of DORMS) {
     { axis: "z", at: front, min: dorm.x + 2.1, max: right },
   );
 }
-for (const x of [-77, -9])
-  for (const [min, max] of [
-    [-69, -28],
-    [-23, 23],
-    [28, 69],
-  ])
-    walls.push({ axis: "x", at: x, min, max });
+walls.push(
+  { axis: "x", at: -77, min: -69, max: 69 },
+  { axis: "x", at: -9, min: -69, max: 28 },
+  { axis: "x", at: -9, min: 41, max: 69 },
+);
 walls.push(
   { axis: "z", at: -69, min: -77, max: -9 },
-  { axis: "z", at: 69, min: -77, max: -55 },
-  { axis: "z", at: 69, min: -31, max: -9 },
+  { axis: "z", at: 69, min: -77, max: -9 },
 );
 
 export function constrainCampusMove(x, z, nextX, nextZ, actors = []) {
@@ -213,7 +264,7 @@ export function movementEnergy(distance, seconds, jumping = false) {
   const speed = seconds > 0 ? distance / seconds : 0;
   return (
     distance *
-      (speed > 16 ? 0.012 : speed > 8 ? 0.0045 : speed > 5 ? 0.003 : 0.0018) +
+      (speed > 16 ? 0.005 : speed > 8 ? 0.002 : speed > 5 ? 0.0011 : 0.0007) +
     (jumping ? 0.025 : 0)
   );
 }

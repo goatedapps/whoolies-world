@@ -1,4 +1,9 @@
+import { websocketUrl } from "./multiplayer.js";
 import {
+  EXTRA_RIDES,
+  ZIP_CLIMB_TIME,
+  ZIP_TOTAL_TIME,
+  ridePose,
   CLIMBS,
   SLIDES,
   slidePosition,
@@ -6,7 +11,15 @@ import {
   playgroundPlatformHeight,
 } from "./playground.js";
 import * as T from "three";
-import { moveDirection, shortestAngle, turnToward } from "./controls.js";
+import {
+  moveDirection,
+  shortestAngle,
+  turnToward,
+  travelSpeed,
+  vehicleSeatHeight,
+  seatedVehicle,
+  VEHICLE_KINDS,
+} from "./controls.js";
 import { createGameAudio } from "./audio.js";
 import {
   COURSE_LENGTH,
@@ -41,6 +54,7 @@ import {
 import {
   buildWorld,
   createAvatar,
+  createVehicle,
   createPet,
   palette,
   shuttleMesh,
@@ -79,7 +93,11 @@ const gameAudio = createGameAudio($("effectsToggle"), $("musicToggle"));
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 const show = (id, value = true) => {
   $(id).hidden = !value;
-  if (id === "menu") document.body.classList.toggle("welcome-open", value);
+  if (id === "menu")
+    document.body.classList.toggle(
+      "welcome-open",
+      value && !$(id).classList.contains("in-game-menu"),
+    );
 };
 const touchDevice = matchMedia("(pointer: coarse)").matches;
 let noticeTimer;
@@ -138,7 +156,7 @@ function renderInventory() {
     slot.append(number);
     if (item?.kind === "food") {
       const image = document.createElement("img");
-      image.src = `/products/${VENDING_PRODUCTS[item.product].asset}.jpg`;
+      image.src = `./products/${VENDING_PRODUCTS[item.product].asset}.jpg`;
       image.alt = VENDING_PRODUCTS[item.product].name;
       slot.append(image);
     } else {
@@ -325,7 +343,11 @@ let bot = coachMorgan,
   connected = false;
 const remoteModels = new Map();
 let cameraDistance = 8.4;
-let touchTurbo = false;
+let running = false;
+let idleSwing = null;
+let jumpsUsed = 0;
+let vehicleKind = null,
+  vehicleModel = null;
 let ride = null,
   swingAngle = 0,
   roundAngle = 0;
@@ -335,13 +357,11 @@ let lastRecovery = performance.now();
 let exhausted = false;
 let cameraYaw = 1.05,
   viewYaw = 1.05,
-  pitch = 0.32,
-  viewPitch = 0.32,
+  pitch = 0,
+  viewPitch = 0,
   verticalSpeed = 0,
   drag = null,
   joystick = { x: 0, z: 0 },
-  touchSprint = false,
-  fastWalk = false,
   keys = new Set(),
   race = null,
   lastSend = 0,
@@ -366,6 +386,7 @@ const panels = [
   "difficulty",
   "vending",
   "petPanel",
+  "vehiclePanel",
 ];
 const panelOpen = () => panels.some((id) => !$(id).hidden);
 function closePanels() {
@@ -373,16 +394,19 @@ function closePanels() {
 }
 function openPanel(id) {
   closePanels();
+  if (id === "menu") $("menu").classList.add("in-game-menu");
   show(id);
+  $(id).scrollTop = 0;
   if (document.pointerLockElement) document.exitPointerLock();
   keys.clear();
-  touchSprint = false;
-  touchTurbo = false;
+  running = false;
   joystick = { x: 0, z: 0 };
+  if (typeof resetMobileTouches === "function") resetMobileTouches();
   $("stick").style.transform = "translate(-50%,-50%)";
 }
 function teleport(x, z, yaw = 0, smooth = false) {
   player.sitting = false;
+  jumpsUsed = 0;
   player.hanging = false;
   player.onPlatform = false;
   ride = null;
@@ -408,7 +432,7 @@ function currentPlayers() {
 }
 
 function connect() {
-  socket = new WebSocket(`${locationProtocol()}://${window.location.host}`);
+  socket = new WebSocket(websocketUrl(window.location.href));
   socket.addEventListener("open", () => {
     connected = true;
   });
@@ -452,6 +476,7 @@ function connect() {
       }
       player.smashSwing = self.smashSwing || 0;
       if (data.match) {
+        mountVehicle(null);
         player.carryingPet = false;
         player.eatingUntil = 0;
       }
@@ -531,9 +556,6 @@ function connect() {
     }
   });
 }
-function locationProtocol() {
-  return window.location.protocol === "https:" ? "wss" : "ws";
-}
 function send(type, fields = {}) {
   if (connected && socket.readyState === WebSocket.OPEN)
     socket.send(JSON.stringify({ type, ...fields }));
@@ -544,6 +566,7 @@ function clearRemote() {
   for (const model of remoteModels.values()) {
     model.view.remove();
     model.pet?.remove();
+    if (model.vehicleModel) scene.remove(model.vehicleModel);
   }
   remoteModels.clear();
 }
@@ -553,12 +576,14 @@ function syncRemotes() {
     if (!others.some((p) => p.id === id)) {
       model.view.remove();
       model.pet?.remove();
+      if (model.vehicleModel) scene.remove(model.vehicleModel);
       remoteModels.delete(id);
     }
   for (const p of others) {
     const signature = JSON.stringify(p.avatar);
     let item = remoteModels.get(p.id);
     if (!item || item.signature !== signature) {
+      if (item?.vehicleModel) scene.remove(item.vehicleModel);
       item?.view.remove();
       item?.pet?.remove();
       item = {
@@ -606,7 +631,7 @@ function updateRoom() {
     }
   }
   $("ready").textContent = self?.ready ? "Cancel ready" : "Ready up";
-  show("ready", !room.match && !isHost);
+  show("ready", false);
   show("startMatch", isHost && !room.match);
   show("startCompetition", isHost && !room.match);
   show("startFinals", isHost && !room.match);
@@ -616,7 +641,8 @@ function updateRoom() {
   const rested = room.players.every((p) => p.npc || !p.resting);
   $("startCompetition").disabled = !qualified || !rested;
   $("startFinals").disabled = !qualified || !rested;
-  $("startMatch").disabled = !rested || room.players.some((p) => p.npc);
+  $("startMatch").disabled =
+    !rested || room.players.filter((p) => !p.npc).length < 2;
   $("roomQualification").textContent = !rested
     ? "Everyone needs stamina and must be awake to start a match."
     : qualified
@@ -662,9 +688,7 @@ $("playerName").addEventListener("change", () => {
   updateName();
   if (room) send("avatar", { avatar: appearance });
 });
-let welcomeMode = "friends";
 function selectWelcomeMode(mode) {
-  welcomeMode = mode;
   show("friendRoomControls");
   $("friendsMode").setAttribute("aria-pressed", String(mode === "friends"));
   $("mixedMode").setAttribute("aria-pressed", String(mode === "mixed"));
@@ -836,7 +860,7 @@ function buildSwatches() {
   if (appearance.petBreed) {
     const preview = document.createElement("img");
     preview.className = "breed-preview";
-    preview.src = `/pet-art/${PET_BREEDS[appearance.petBreed].asset}.jpg`;
+    preview.src = `./pet-art/${PET_BREEDS[appearance.petBreed].asset}.jpg`;
     preview.alt = PET_BREEDS[appearance.petBreed].name;
     petRow.append(preview);
     const colorLabel = document.createElement("label");
@@ -919,13 +943,43 @@ function petAction(action) {
   }
   closePanels();
 }
-$("petToggle").onclick = openPet;
+$("interactToggle").onclick = interact;
 $("closePet").onclick = closePanels;
 $("petStroke").onclick = () => petAction("pet");
 $("petPickUp").onclick = () => petAction("carry");
 $("petCall").onclick = () => petAction("call");
 $("petSleep").onclick = () => petAction("sleep");
 
+function mountVehicle(kind) {
+  if (vehicleKind === kind) return;
+  if (vehicleModel) scene.remove(vehicleModel);
+  vehicleKind = kind;
+  vehicleModel = kind ? createVehicle(scene, kind) : null;
+  player.vehicle = kind;
+  if (kind) notice(`Mounted ${kind}. Q to change or dismount.`);
+}
+function vehicleMenu() {
+  if (
+    activeMatch() ||
+    restSession ||
+    ride ||
+    (race && !race.finished) ||
+    player.onPlatform
+  )
+    return notice("Choose transport while exploring.");
+  openPanel("vehiclePanel");
+}
+for (const kind of VEHICLE_KINDS.filter((kind) => kind !== "ship"))
+  $("mount-" + kind).onclick = () => {
+    mountVehicle(kind);
+    closePanels();
+  };
+$("dismountVehicle").onclick = () => {
+  mountVehicle(null);
+  closePanels();
+};
+$("closeVehicle").onclick = closePanels;
+$("touchVehicle").onclick = vehicleMenu;
 function nearby(point, range = 3.5) {
   return Math.hypot(player.x - point.x, player.z - point.z) < range;
 }
@@ -933,22 +987,44 @@ function startRide(kind, seat = null) {
   if (activeMatch() || restSession || (race && !race.finished) || ride)
     return false;
   const place = seat || PLAYGROUND[kind];
-  if (!place || !nearby(place, kind === "slide" ? 4 : 3.8)) return false;
+  const monkeyReach =
+    kind === "monkey" &&
+    Math.abs(player.x - place.x) < 2.8 &&
+    player.z >= place.z - 3 &&
+    player.z <= place.endZ + 2;
+  if (
+    !place ||
+    (!monkeyReach && !nearby(place, SLIDES.includes(kind) ? 4 : 3.8))
+  )
+    return false;
   if (SLIDES.includes(kind) && Math.abs(player.y - place.height) > 1.2)
     return false;
   if (CLIMBS.includes(kind) && player.y > 1) return false;
-  if (kind === "monkey" && player.y > 1) return false;
+  if (kind === "ship") {
+    mountVehicle("ship");
+    teleport(place.x, place.z, Math.PI / 2);
+    return true;
+  }
+
   ride = {
     kind,
     place,
     time: 0,
     amplitude: kind === "swing" ? Math.abs(swingAngle) : 0,
   };
+  if (kind === "monkey") {
+    ride.monkeyStart = clamp(player.z, place.z, place.endZ - 0.3);
+    ride.time = player.y >= place.height - 2.8 ? 2 : 0;
+  }
+  mountVehicle(null);
   player.onPlatform = false;
   player.sitting =
-    SLIDES.includes(kind) || ["swing", "carousel", "bench"].includes(kind);
+    SLIDES.includes(kind) || ["swing", "carousel", "bench", ...EXTRA_RIDES.filter((name) => name !== "zipline")].includes(kind);
   player.hanging = false;
-  if (kind === "swing") ride.time = 0;
+  if (kind === "swing") {
+    ride.time = idleSwing?.phase || 0;
+    idleSwing = null;
+  }
   notice(
     SLIDES.includes(kind)
       ? "Sliding!"
@@ -966,37 +1042,49 @@ function startSlide() {
   if (ride) return;
   for (const kind of SLIDES) if (startRide(kind)) return;
   if (SLIDES.some((kind) => nearby(PLAYGROUND[kind], 7)))
-    notice("Climb a ladder or rope to the platform, then press F.");
+    notice("Climb a ladder or rope to the platform, then press E.");
 }
 function interactRide() {
   if (ride) {
     exitRide();
     return true;
   }
-  for (const kind of [...CLIMBS, "monkey", "swing", "carousel"])
+  for (const kind of ["monkey", ...CLIMBS, "swing", "carousel", ...EXTRA_RIDES])
     if (startRide(kind)) return true;
-  const seat = COURTSIDE_SEATS.find((point) => nearby(point, 2.6));
+  const seat = COURTSIDE_SEATS.filter((point) => nearby(point, 2.6)).sort(
+    (a, b) =>
+      Math.hypot(a.x - player.x, a.z - player.z) -
+      Math.hypot(b.x - player.x, b.z - player.z),
+  )[0];
   return seat ? startRide("bench", seat) : false;
 }
 function exitRide() {
   if (!ride) return;
-  const { place, kind } = ride;
+  const { place, kind, time } = ride;
   ride = null;
   player.sitting = false;
   player.hanging = false;
   player.climbing = false;
-  if (CLIMBS.includes(kind) || kind === "monkey" || SLIDES.includes(kind)) {
+  if (EXTRA_RIDES.includes(kind)) {
+    world.updateExtraRide(null, 0);
+    if (kind === "zipline") verticalSpeed = 0;
+    else teleport(place.x, place.z - (kind === "boat" || kind === "ship" ? 4 : 2.5), player.yaw);
+  } else if (CLIMBS.includes(kind) || kind === "monkey" || SLIDES.includes(kind)) {
     player.onPlatform = false;
     verticalSpeed = 0;
-  } else
+  } else if (kind === "bench" && place.lounge)
+    teleport(place.x, place.z + 1.65, place.yaw);
+  else
     teleport(
       place.x + (kind === "carousel" ? 3.7 : kind === "bench" ? 3 : 3.5),
       place.z,
       player.yaw,
     );
   if (kind === "swing") {
-    swingAngle = 0;
-    world.updatePlayground(swingAngle, roundAngle);
+    idleSwing = {
+      phase: time || 0,
+      amplitude: Math.max(0.3, Math.abs(swingAngle) + 0.1),
+    };
   }
   if (room) send("ride", { kind: null });
 }
@@ -1008,7 +1096,7 @@ function updateRide(dt) {
   const direction = Number(forward) - Number(backward);
   if (SLIDES.includes(kind)) {
     ride.time += dt;
-    const progress = Math.min(1, ride.time / (kind === "slide" ? 4 : 6));
+    const progress = Math.min(1, ride.time / (kind === "slide" ? 2.6 : 3.7));
     Object.assign(player, slidePosition(kind, progress), { sitting: true });
     if (progress === 1) {
       ride = null;
@@ -1019,9 +1107,9 @@ function updateRide(dt) {
     ride.time = clamp(ride.time + direction * dt * 2.1, 0, place.height);
     Object.assign(player, {
       x: place.x,
-      z: place.z - 0.35,
+      z: place.z + 0.35,
       y: ride.time,
-      yaw: Math.PI,
+      yaw: 0,
       sitting: false,
       climbing: true,
     });
@@ -1031,25 +1119,25 @@ function updateRide(dt) {
       player.climbing = false;
       player.y = place.height;
       ride = null;
-      notice("On the platform. Walk to a slide and press F.");
+      notice("On the platform. Walk to a slide and press E.");
     }
   } else if (kind === "monkey") {
     ride.time = clamp(
       ride.time + direction * dt * 2.5,
       0,
-      place.endZ - place.z + 2,
+      place.endZ - ride.monkeyStart + 2,
     );
     const lift = Math.min(2, ride.time);
     Object.assign(player, {
       x: place.x,
-      z: place.z + Math.max(0, ride.time - 2),
+      z: ride.monkeyStart + Math.max(0, ride.time - 2),
       y: ((place.height - 2.72) * lift) / 2,
       yaw: Math.PI,
       hanging: lift >= 1.9,
       climbing: lift < 1.9,
       sitting: false,
     });
-    if (ride.time >= place.endZ - place.z + 2) {
+    if (ride.time >= place.endZ - ride.monkeyStart + 2) {
       ride = null;
       player.hanging = false;
       player.climbing = false;
@@ -1064,20 +1152,33 @@ function updateRide(dt) {
     );
     swingAngle = Math.sin(ride.time) * ride.amplitude;
     Object.assign(player, swingPosition(swingAngle), { sitting: true });
+  } else if (EXTRA_RIDES.includes(kind)) {
+    if (kind === "zipline" || forward) ride.time += dt;
+    const pose = ridePose(kind, ride.time);
+    Object.assign(player, pose, { sitting: kind !== "zipline", climbing: kind === "zipline" && ride.time < ZIP_CLIMB_TIME });
+    world.updateExtraRide(kind, ride.time);
+    if (kind === "zipline" && ride.time >= ZIP_TOTAL_TIME) {
+      ride = null;
+      player.hanging = false;
+      player.climbing = false;
+      verticalSpeed = 0;
+      world.updateExtraRide(null, 0);
+      notice("Zip line complete!");
+    }
   } else if (kind === "carousel") {
     if (forward) roundAngle += dt * 2.0;
     Object.assign(player, {
       x: place.x + Math.sin(roundAngle) * 1.9,
       z: place.z + Math.cos(roundAngle) * 1.9,
       y: 0.625,
-      yaw: roundAngle + Math.PI,
+      yaw: Math.PI - roundAngle,
       sitting: true,
     });
   } else
     Object.assign(player, {
       x: place.x,
       z: place.z,
-      y: 0.99,
+      y: place.height ?? 0.99,
       yaw: place.yaw || 0,
       sitting: true,
     });
@@ -1117,7 +1218,7 @@ function goDorm() {
   if (room) send("navigate", { area: "dorm" });
   teleport(dorm.x, dorm.z - 13, Math.PI);
   notice(
-    `This is your dorm ${dorm.index + 1}. Enter and press L near the bed.`,
+    `This is your dorm ${dorm.index + 1}. Enter and press E near the bed.`,
   );
 }
 $("goDorm").onclick = $("dormToggle").onclick = goDorm;
@@ -1142,6 +1243,7 @@ function useEnergy(amount) {
 }
 function beginRest() {
   if (ride) exitRide();
+  mountVehicle(null);
   if (restSession) {
     wakeUp(false);
     return;
@@ -1221,7 +1323,7 @@ function useVending(index) {
     vendingBusy = false;
     $("vendingTray").replaceChildren();
     const img = document.createElement("img");
-    img.src = `/products/${product.asset}.jpg`;
+    img.src = `./products/${product.asset}.jpg`;
     img.alt = product.name;
     $("vendingTray").append(img, document.createTextNode("Collected!"));
     $("vendingDisplay").textContent = `Stored in slot ${storedSlot + 1}`;
@@ -1286,7 +1388,7 @@ for (const [i, product] of VENDING_PRODUCTS.entries()) {
   const card = document.createElement("div");
   card.className = "vending-product";
   const image = document.createElement("img");
-  image.src = `/products/${product.asset}.jpg`;
+  image.src = `./products/${product.asset}.jpg`;
   image.alt = product.name;
   const label = document.createElement("span");
   label.textContent = `${i + 1} · ${product.name}`;
@@ -1298,6 +1400,33 @@ for (const [i, product] of VENDING_PRODUCTS.entries()) {
   key.setAttribute("aria-label", `Dispense ${product.name}`);
   key.onclick = () => useVending(i);
   $("vendingKeypad").append(key);
+}
+function interact() {
+  if (panelOpen()) return;
+  if (activeMatch()) return doHit();
+  if (vehicleKind === "ship") { mountVehicle(null); return; }
+  if (inventory.slots[inventory.selected]?.kind === "food")
+    return consumeSelected();
+  if (ride) return exitRide();
+  for (const kind of SLIDES) if (startRide(kind)) return;
+  if (interactRide()) return;
+  if (canPickUpCard(inventory, player.x, player.z)) return collectCard();
+  if (nearVending(player.x, player.z)) return openVending();
+  if (nearOwnBed(player.x, player.z, player.dorm)) return beginRest();
+  if (Math.hypot(player.x - coachKai.x, player.z - coachKai.z) < 7)
+    return chat();
+  if (Math.hypot(player.x - coachMorgan.x, player.z - coachMorgan.z) < 7)
+    return practiceMenu();
+  if (
+    localPet &&
+    Math.hypot(
+      player.x - localPet.group.position.x,
+      player.z - localPet.group.position.z,
+    ) < 3.6
+  )
+    return openPet();
+  if (inventory.slots[inventory.selected]?.kind === "card") return placeCard();
+  if (inventory.equipped) return doHit();
 }
 document.addEventListener("keydown", (event) => {
   if (!$("vending").hidden && /^[1-9]$/.test(event.key) && !event.repeat) {
@@ -1344,7 +1473,7 @@ function answer(question) {
   if (/move|walk|control|wasd|look/.test(q))
     return touchDevice
       ? "Move with the joystick. Drag the game view to look around. Jump and Hit are on the right."
-      : "WASD moves your player, move the mouse to look, Space jumps, Shift sprints, and left-click swings your racket.";
+      : "WASD moves your player, move the mouse to look, Space jumps, Shift toggles running, and E swings your racket.";
   if (/score|win|points|rule/.test(q))
     return "A game is played to 21 points. At 20-all, win by two; at 29-all, the next rally wins. Win two games to win the match.";
   if (/final|qualif/.test(q))
@@ -1365,7 +1494,16 @@ $("coachForm").onsubmit = (event) => {
   message(answer(q), "coach");
   $("coachInput").value = "";
 };
+function hasFriendsInRoom() {
+  return Boolean(room?.players.some((p) => !p.npc && p.id !== clientId));
+}
 function practiceMenu() {
+  if (hasFriendsInRoom()) {
+    if (room.host !== clientId)
+      return notice("The host can start Play together.");
+    if (!room.match) send("start");
+    return;
+  }
   if (room?.match) return notice("You are in a multiplayer match.");
   openPanel("difficulty");
 }
@@ -1390,6 +1528,7 @@ function stopSolo() {
 function startSolo(court, selection, finals = false) {
   checkStaminaDay();
   if (ride) exitRide();
+  mountVehicle(null);
   if (restSession) return notice("Wake up before starting a match.");
   if (court === "stadium" && !isQualified(wins))
     return notice("Win ten coach or friendly matches first.");
@@ -1491,21 +1630,27 @@ function doJump() {
     exitRide();
     return;
   }
-  if (
-    !panelOpen() &&
-    !restSession &&
-    !changingServe &&
-    (!(race && !race.finished) || race.kind === "obstacle") &&
-    (race?.kind === "obstacle" && !race.finished
-      ? race.jumpY < 0.02 && !isClimbing(race.distance)
-      : player.y < 0.02)
-  ) {
-    verticalSpeed = 7.2;
-    useEnergy(0.025);
+  if (vehicleKind) {
+    mountVehicle(null);
+    return;
   }
+  if (
+    panelOpen() ||
+    restSession ||
+    changingServe ||
+    (race && !race.finished && race.kind !== "obstacle")
+  )
+    return;
+  if (race?.kind === "obstacle" && !race.finished && isClimbing(race.distance))
+    return;
+  if (jumpsUsed >= 2) return;
+  jumpsUsed++;
+  verticalSpeed = 7.5;
+  useEnergy(0.012);
 }
 let queuedServe = null;
 function doHit(smash = false) {
+  if (activeMatch()?.phase === "countdown") return notice("Get ready!");
   if (coachArrival) return notice("Coach Margaret is walking to the court.");
   smash = smash === true;
   if (panelOpen() || restSession) return;
@@ -1551,11 +1696,17 @@ function doHit(smash = false) {
       player,
       currentPlayers(),
       player.x + aim,
-      viewPitch,
+      clamp(0.32 + viewPitch * 0.65, -0.12, 0.85),
       smash,
       serveAim,
     );
-  if (room) send("hit", { aim, shot: viewPitch, smash, serveAim });
+  if (room)
+    send("hit", {
+      aim,
+      shot: clamp(0.32 + viewPitch * 0.65, -0.12, 0.85),
+      smash,
+      serveAim,
+    });
   if (solo && !hit && match?.phase === "serve" && match.servingId === player.id)
     notice("Stand inside your service court and face the net.");
   if (solo && hit) notice(smash ? "Smash!" : "Nice hit!");
@@ -1606,43 +1757,24 @@ document.addEventListener("keydown", (event) => {
     placeCard();
     return;
   }
-  if (movementKeys.includes(code) || code === "KeyQ" || code === "KeyR") {
+  if (movementKeys.includes(code) || code === "KeyR") {
     event.preventDefault();
     keys.add(code);
   }
   if (code === "Space" && !event.repeat) doJump();
-  if (code === "Enter" && !event.repeat) doHit();
+  if (code === "KeyQ" && !event.repeat) vehicleMenu();
+  if (["ShiftLeft", "ShiftRight"].includes(code) && !event.repeat) {
+    running = !running;
+    $("touchTurbo").classList.toggle("active", running);
+  }
+  if (code === "KeyE" && !event.repeat) interact();
+  if (code === "Enter" && !event.repeat) interact();
   if (code === "KeyV" && !event.repeat) doHit(true);
-  if (code === "CapsLock" && !event.repeat) {
-    fastWalk = !fastWalk;
-    $("touchFast").classList.toggle("active", fastWalk);
-    notice(fastWalk ? "Fast walk on" : "Normal walk");
-  }
-  if (code === "KeyF" && !event.repeat) startSlide();
-  if (code === "KeyE" && !event.repeat) {
-    if (interactRide()) return;
-    if (canPickUpCard(inventory, player.x, player.z)) collectCard();
-    else if (nearVending(player.x, player.z)) openVending();
-    else if (Math.hypot(player.x - coachKai.x, player.z - coachKai.z) < 7)
-      chat();
-    else if (Math.hypot(player.x - coachMorgan.x, player.z - coachMorgan.z) < 7)
-      practiceMenu();
-    else if (
-      localPet &&
-      Math.hypot(
-        player.x - localPet.group.position.x,
-        player.z - localPet.group.position.z,
-      ) < 3.6
-    )
-      openPet();
-  }
-  if (code === "KeyL" && !event.repeat) beginRest();
 });
 document.addEventListener("keyup", (event) => keys.delete(controlCode(event)));
 window.addEventListener("blur", () => {
   keys.clear();
-  touchSprint = false;
-  touchTurbo = false;
+  running = false;
 });
 const canvas = renderer.domElement;
 canvas.addEventListener(
@@ -1658,6 +1790,79 @@ canvas.addEventListener(
   { passive: false },
 );
 
+let pinchDistance = 0,
+  joyId = null,
+  joyOrigin = null;
+const lookTouches = new Map();
+function resetMobileTouches() {
+  joyId = null;
+  joyOrigin = null;
+  lookTouches.clear();
+  pinchDistance = 0;
+  joystick = { x: 0, z: 0 };
+  $("joystick").classList.remove("floating-active");
+  $("stick").style.transform = "translate(-50%,-50%)";
+}
+function startMobileTouch(event) {
+  if (panelOpen()) return;
+  event.preventDefault();
+  canvas.setPointerCapture(event.pointerId);
+  if (event.clientX < innerWidth * 0.52 && joyId === null) {
+    joyId = event.pointerId;
+    joyOrigin = { x: event.clientX, y: event.clientY };
+    const joystickElement = $("joystick");
+    joystickElement.style.left = event.clientX + "px";
+    joystickElement.style.top = event.clientY + "px";
+    joystickElement.classList.add("floating-active");
+    joystick = { x: 0, z: 0 };
+  } else {
+    lookTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    pinchDistance = 0;
+  }
+}
+function moveMobileTouch(event) {
+  if (panelOpen()) return;
+  if (event.pointerId === joyId && joyOrigin) {
+    const dx = event.clientX - joyOrigin.x,
+      dy = event.clientY - joyOrigin.y;
+    const radius = 42,
+      length = Math.hypot(dx, dy);
+    const magnitude = clamp((length - 5) / (radius - 5), 0, 1);
+    joystick = length
+      ? { x: (dx / length) * magnitude, z: (dy / length) * magnitude }
+      : { x: 0, z: 0 };
+    $("stick").style.transform =
+      `translate(calc(-50% + ${joystick.x * radius}px),calc(-50% + ${joystick.z * radius}px))`;
+  } else if (lookTouches.has(event.pointerId)) {
+    const previous = lookTouches.get(event.pointerId);
+    lookTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (lookTouches.size >= 2) {
+      const [first, second] = [...lookTouches.values()];
+      const distance = Math.hypot(first.x - second.x, first.y - second.y);
+      if (pinchDistance)
+        cameraDistance = clamp(
+          cameraDistance - (distance - pinchDistance) * 0.045,
+          0,
+          12,
+        );
+      pinchDistance = distance;
+    } else {
+      turnView((event.clientX - previous.x) * 0.0085);
+      pitch = clamp(pitch + (event.clientY - previous.y) * 0.006, -0.85, 0.85);
+    }
+  }
+}
+function endMobileTouch(event) {
+  if (event.pointerId === joyId) {
+    joyId = null;
+    joyOrigin = null;
+    joystick = { x: 0, z: 0 };
+    $("joystick").classList.remove("floating-active");
+    $("stick").style.transform = "translate(-50%,-50%)";
+  }
+  lookTouches.delete(event.pointerId);
+  pinchDistance = 0;
+}
 function turnView(delta) {
   if (restSession || (race && !race.finished)) return;
   cameraYaw += delta;
@@ -1675,16 +1880,18 @@ document.addEventListener("pointerlockchange", () => {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     keys.clear();
-    touchSprint = false;
-    touchTurbo = false;
+    running = false;
     joystick = { x: 0, z: 0 };
   }
 });
 canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 canvas.addEventListener("pointerdown", (event) => {
   if (panelOpen()) return;
+  if (event.pointerType === "touch") {
+    startMobileTouch(event);
+    return;
+  }
   if (event.pointerType === "mouse" && event.button === 0) {
-    doHit();
     try {
       const request = canvas.requestPointerLock?.();
       request?.catch(() => {});
@@ -1696,17 +1903,21 @@ canvas.addEventListener("pointerdown", (event) => {
 });
 canvas.addEventListener("pointermove", (event) => {
   if (panelOpen()) return;
+  if (event.pointerType === "touch") {
+    moveMobileTouch(event);
+    return;
+  }
   if (document.pointerLockElement === canvas) {
     if (performance.now() < ignoreMouseUntil) return;
     turnView(clamp(event.movementX, -80, 80) * 0.0017);
     pitch = clamp(
       pitch + clamp(event.movementY, -65, 65) * 0.0013,
-      -0.12,
+      -0.85,
       0.85,
     );
   } else if (drag?.id === event.pointerId) {
     turnView((event.clientX - drag.x) * 0.0035);
-    pitch = clamp(pitch + (event.clientY - drag.y) * 0.0025, -0.12, 0.85);
+    pitch = clamp(pitch + (event.clientY - drag.y) * 0.0025, -0.85, 0.85);
     drag.x = event.clientX;
     drag.y = event.clientY;
   }
@@ -1721,63 +1932,27 @@ document.addEventListener("mousemove", (event) => {
     turnView(clamp(event.movementX, -80, 80) * 0.0017);
     pitch = clamp(
       pitch + clamp(event.movementY, -65, 65) * 0.0013,
-      -0.12,
+      -0.85,
       0.85,
     );
   }
 });
-canvas.addEventListener("pointerup", () => (drag = null));
-canvas.addEventListener("pointercancel", () => (drag = null));
-let joyId = null;
-function moveJoy(event) {
-  const rect = $("joystick").getBoundingClientRect(),
-    dx = event.clientX - rect.left - rect.width / 2,
-    dz = event.clientY - rect.top - rect.height / 2,
-    r = rect.width * 0.35,
-    dist = Math.max(r, Math.hypot(dx, dz));
-  joystick = { x: dx / dist, z: dz / dist };
-  $("stick").style.transform =
-    `translate(calc(-50% + ${joystick.x * r}px),calc(-50% + ${joystick.z * r}px))`;
-}
-$("joystick").onpointerdown = (e) => {
-  joyId = e.pointerId;
-  $("joystick").setPointerCapture(e.pointerId);
-  moveJoy(e);
-};
-$("joystick").onpointermove = (e) => {
-  if (e.pointerId === joyId) moveJoy(e);
-};
-function releaseJoy() {
-  joyId = null;
-  joystick = { x: 0, z: 0 };
-  $("stick").style.transform = "translate(-50%,-50%)";
-}
-$("joystick").onpointerup = releaseJoy;
-$("joystick").onpointercancel = releaseJoy;
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+  canvas.addEventListener(type, (event) => {
+    if (event.pointerType === "touch") endMobileTouch(event);
+    else drag = null;
+  });
+window.addEventListener("blur", resetMobileTouches);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) resetMobileTouches();
+});
 $("touchJump").onpointerdown = doJump;
-$("touchHit").onpointerdown = doHit;
-$("touchFast").onclick = () => {
-  fastWalk = !fastWalk;
-  $("touchFast").classList.toggle("active", fastWalk);
+$("touchHit").onclick = interact;
+$("touchTurbo").onclick = () => {
+  running = !running;
+  $("touchTurbo").classList.toggle("active", running);
 };
 $("smashButton").onclick = () => doHit(true);
-$("touchTurbo").onpointerdown = (e) => {
-  touchTurbo = true;
-  e.currentTarget.setPointerCapture(e.pointerId);
-};
-$("touchTurbo").onpointerup = $("touchTurbo").onpointercancel = () =>
-  (touchTurbo = false);
-$("touchInteract").onclick = () => interactRide();
-$("touchSlide").onclick = startSlide;
-$("touchSprint").onpointerdown = (e) => {
-  touchSprint = true;
-  $("touchSprint").classList.add("active");
-  $("touchSprint").setPointerCapture(e.pointerId);
-};
-$("touchSprint").onpointerup = $("touchSprint").onpointercancel = () => {
-  touchSprint = false;
-  $("touchSprint").classList.remove("active");
-};
 
 const marker = new T.Mesh(
   new T.CylinderGeometry(0.43, 0.43, 0.12, 24),
@@ -1791,6 +1966,7 @@ scene.add(marker);
 marker.visible = false;
 function startRace(kind = "track") {
   if (ride) exitRide();
+  mountVehicle(null);
   if (race && !race.finished) return notice("Finish your current race first.");
   if (restSession) return notice("Wake up before starting a race.");
   if (activeMatch() && activeMatch().phase !== "finished")
@@ -1942,9 +2118,9 @@ function movement(dt) {
   if (
     !panelOpen() &&
     !changingServe &&
+    match?.phase !== "countdown" &&
     !(race && performance.now() < race.start)
   ) {
-    if (keys.has("KeyQ")) turnView(-dt * 1.5);
     if (keys.has("KeyR")) turnView(dt * 1.5);
     const right =
       (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) -
@@ -1954,18 +2130,7 @@ function movement(dt) {
       (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) -
       (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) -
       joystick.z;
-    const sprinting =
-      keys.has("ShiftLeft") || keys.has("ShiftRight") || touchSprint;
-    const turbo = keys.has("KeyC") || touchTurbo;
-    const speed = exhausted
-      ? 2.6
-      : turbo
-        ? 23
-        : sprinting
-          ? 12.6
-          : fastWalk
-            ? 7.2
-            : 4.4;
+    const speed = travelSpeed(running, exhausted, vehicleKind);
     if (race && !race.finished) {
       if (race.kind === "obstacle") {
         race.distance = advanceCourse(
@@ -2025,7 +2190,10 @@ function movement(dt) {
   if (race?.kind === "obstacle" && !race.finished) {
     verticalSpeed -= 18 * dt;
     race.jumpY = Math.max(0, race.jumpY + verticalSpeed * dt);
-    if (race.jumpY === 0) verticalSpeed = 0;
+    if (race.jumpY === 0) {
+      verticalSpeed = 0;
+      jumpsUsed = 0;
+    }
     player.y = coursePosition(race.lane, race.distance).groundY + race.jumpY;
     player.climbing = isClimbing(race.distance) && player.moving;
     useEnergy(
@@ -2044,19 +2212,28 @@ function movement(dt) {
   if (player.onPlatform && !match) {
     const height = playgroundPlatformHeight(player.x, player.z);
     if (height > 0) {
-      player.y = height;
-      verticalSpeed = 0;
+      verticalSpeed -= 18 * dt;
+      player.y = Math.max(height, player.y + verticalSpeed * dt);
+      if (player.y <= height) {
+        verticalSpeed = 0;
+        jumpsUsed = 0;
+      }
       useEnergy(
         movementEnergy(Math.hypot(player.x - oldX, player.z - oldZ), dt),
       );
       return;
     }
-    player.onPlatform = false;
+    player.x = oldX;
+    player.z = oldZ;
+    return;
   }
   if (match) player.yaw = turnToward(player.yaw, courtYaw, dt, 8);
   verticalSpeed -= 18 * dt;
   player.y = Math.max(0, player.y + verticalSpeed * dt);
-  if (player.y === 0) verticalSpeed = 0;
+  if (player.y === 0) {
+    verticalSpeed = 0;
+    jumpsUsed = 0;
+  }
   if (match) {
     const cx = COURTS[match.court],
       sign = sideOf(match, player.team);
@@ -2138,8 +2315,7 @@ function updateCamera(dt) {
 function updateHud(match) {
   checkStaminaDay();
   $("location").textContent = location();
-  for (const id of ["touchFast", "touchSprint", "touchTurbo"])
-    $(id).disabled = exhausted;
+  $("touchTurbo").disabled = exhausted;
   $("mapDot").style.left =
     `${clamp(((player.x - CAMPUS_BOUNDS.minX) / (CAMPUS_BOUNDS.maxX - CAMPUS_BOUNDS.minX)) * 100, 3, 97)}%`;
   $("mapDot").style.top =
@@ -2148,23 +2324,12 @@ function updateHud(match) {
     "restToggle",
     nearOwnBed(player.x, player.z, player.dorm) || Boolean(restSession),
   );
-  $("restToggle").textContent = restSession ? "Wake up" : "Rest (L)";
+  $("restToggle").textContent = restSession ? "Wake up" : "Rest (E)";
   show("vendingToggle", nearVending(player.x, player.z) && !match);
   show("pickupCard", !match && canPickUpCard(inventory, player.x, player.z));
-  show("petToggle", !match && !(race && !race.finished) && !restSession);
-  $("petToggle").textContent = localPet ? "🐾 Pet" : "🐾 Adopt pet";
+  show("interactToggle", !restSession);
   const nearbyVending = vendingIndex(player.x, player.z);
-  if (nearbyVending !== lastVendingNear) {
-    lastVendingNear = nearbyVending;
-    if (
-      nearbyVending >= 0 &&
-      !match &&
-      !restSession &&
-      !(race && !race.finished) &&
-      !panelOpen()
-    )
-      openVending();
-  }
+  if (nearbyVending < 0 && !$("vending").hidden) closePanels();
   show("scoreboard", Boolean(match));
   show("smashButton", Boolean(match));
   const charge = match?.hitCounts?.[player.id] || 0;
@@ -2193,7 +2358,7 @@ function updateHud(match) {
   }
   let hint = touchDevice
     ? "Use the joystick to move"
-    : "WASD to move · Click to swing and look";
+    : "WASD to move · E to interact · Q for transport";
   show(
     "serveAction",
     Boolean(match?.phase === "serve" && match.servingId === player.id),
@@ -2201,14 +2366,14 @@ function updateHud(match) {
   if (match?.phase === "serve")
     hint =
       match.servingId === player.id
-        ? "Face the net · Click Serve or left-click"
+        ? "Face the net · E to serve"
         : match.server === player.team
           ? "Your teammate is serving"
           : "Opponent to serve";
   else if (match?.phase === "rally")
     hint = "Move to the shuttle and hit it back";
   else if (nearOwnBed(player.x, player.z, player.dorm))
-    hint = "Press L to rest in your bed";
+    hint = "Press E to rest in your bed";
   else if (nearVending(player.x, player.z))
     hint = "Press E for a snack or drink · +40% energy";
   else if (Math.hypot(player.x - coachKai.x, player.z - coachKai.z) < 7)
@@ -2223,13 +2388,15 @@ function updateHud(match) {
           Math.abs(player.y - PLAYGROUND[kind].height) < 1.2,
       )
     )
-      hint = "F · Slide";
+      hint = "E · Slide";
     else if (
       CLIMBS.some((kind) => nearby(PLAYGROUND[kind], 3.8)) &&
       player.y < 1
     )
       hint = "E · Climb ladder or rope";
     else if (nearby(PLAYGROUND.monkey, 3.8)) hint = "E · Monkey bars";
+    else if (EXTRA_RIDES.some((kind) => nearby(PLAYGROUND[kind], 3.8)))
+      hint = "E · " + PLAYGROUND[EXTRA_RIDES.find((kind) => nearby(PLAYGROUND[kind], 3.8))].label;
     else if (
       nearby(PLAYGROUND.swing, 4) ||
       nearby(PLAYGROUND.carousel, 4) ||
@@ -2244,7 +2411,27 @@ function updateHud(match) {
         : ride.kind === "bench"
           ? "Space to stand"
           : "W to move · Space to exit";
-  $("hint").textContent = hint;
+  $("hint").textContent = hint
+    .replace(/E · Slide/g, "E · Slide")
+    .replace(/Click Serve or left-click/g, "Press E to serve")
+    .replace(
+      /E to interact · Q for transport/g,
+      "E to interact · Q for transport",
+    );
+  show(
+    "activityExit",
+    Boolean(ride || activeMatch() || (race && !race.finished)),
+  );
+  $("practiceToggle").textContent = hasFriendsInRoom() ? "🏸 Play together" : "🏸 Practice";
+  $("activityExit").onclick = () => {
+    if (ride) exitRide();
+    else if (activeMatch()) {
+      if (room) {
+        if (room.host === clientId) send("end");
+        else send("leave");
+      } else stopSolo();
+    } else if (race) $("cancelRace").click();
+  };
 }
 let previous = performance.now(),
   lastHud = 0;
@@ -2253,6 +2440,13 @@ function animate(now) {
   const dt = Math.min(0.05, (now - previous) / 1000);
   previous = now;
   movement(dt);
+  if (idleSwing && !ride) {
+    idleSwing.phase += 3.3 * dt;
+    idleSwing.amplitude = Math.max(0, idleSwing.amplitude - dt * 0.16);
+    swingAngle = Math.sin(idleSwing.phase) * idleSwing.amplitude;
+    world.updatePlayground(swingAngle, roundAngle);
+    if (idleSwing.amplitude === 0) idleSwing = null;
+  }
   const readyServe = activeMatch();
   if (
     queuedServe &&
@@ -2321,6 +2515,7 @@ function animate(now) {
       onPlatform: player.onPlatform,
       rideProgress: ride?.time,
       ride: ride?.kind,
+      vehicle: vehicleKind,
       swingAngle,
       roundAngle,
     });
@@ -2350,12 +2545,20 @@ function animate(now) {
   visualPlayer.carryingPet = player.carryingPet;
   visualPlayer.petSleeping = player.petSleeping;
   visualPlayer.sitting = player.sitting;
+  visualPlayer.vehicle = vehicleKind;
+  if (vehicleModel) {
+    vehicleModel.userData.moveTo(player);
+    visualPlayer.y =
+      player.y + vehicleSeatHeight(vehicleKind);
+    visualPlayer.sitting = seatedVehicle(vehicleKind);
+  }
   visualPlayer.hanging = player.hanging;
   visualPlayer.petUntil = player.petUntil;
   visualPlayer.eatingUntil = player.eatingUntil;
   visualPlayer.eatingStart = player.eatingStart;
   visualPlayer.eatingProduct = player.eatingProduct;
   visualPlayer.inventory = inventory;
+  world.showDockedShip(vehicleKind !== "ship" && !room?.players.some((p) => p.vehicle === "ship"));
   localAvatar.update(visualPlayer, dt, Date.now());
   localPet?.update(
     visualPlayer,
@@ -2368,6 +2571,8 @@ function animate(now) {
   for (const { actor, model } of soloExtras)
     model.update(actor, dt, Date.now());
   if (!ride && room) {
+    const extraRider = room.players.find((p) => EXTRA_RIDES.includes(p.ride));
+    world.updateExtraRide(extraRider?.ride, extraRider?.rideProgress || 0);
     const swingRider = room.players.find((p) => p.ride === "swing");
     const roundRider = room.players.find((p) => p.ride === "carousel");
     if (swingRider || roundRider)
@@ -2376,13 +2581,23 @@ function animate(now) {
         roundRider?.roundAngle || 0,
       );
   }
-  for (const { view, pet, target, position } of remoteModels.values()) {
-    position.x += (target.x - position.x) * Math.min(1, dt * 17);
-    position.z += (target.z - position.z) * Math.min(1, dt * 17);
+  for (const remote of remoteModels.values()) {
+    const { view, pet, target, position } = remote;
+    if (remote.vehicleKind !== target.vehicle) {
+      if (remote.vehicleModel) scene.remove(remote.vehicleModel);
+      remote.vehicleKind = target.vehicle;
+      remote.vehicleModel = target.vehicle
+        ? createVehicle(scene, target.vehicle)
+        : null;
+    }
+    const blend = EXTRA_RIDES.includes(target.ride) ? 1 : Math.min(1, dt * 17);
+    position.x += (target.x - position.x) * blend;
+    position.z += (target.z - position.z) * blend;
     position.y = target.y;
     position.climbing = target.climbing;
     position.petSleeping = target.petSleeping;
     position.sitting = target.sitting;
+    position.vehicle = target.vehicle;
     position.hanging = target.hanging;
     position.dorm = target.dorm;
     position.yaw = target.yaw;
@@ -2395,6 +2610,11 @@ function animate(now) {
     position.eatingStart = target.eatingStart;
     position.eatingProduct = target.eatingProduct;
     position.inventory = target.inventory;
+    if (remote.vehicleModel) {
+      remote.vehicleModel.userData.moveTo(position);
+      position.y += vehicleSeatHeight(target.vehicle);
+      position.sitting = seatedVehicle(target.vehicle);
+    }
     view.update(position, dt, Date.now());
     pet?.update(position, dt, !room?.match && !room?.race);
   }

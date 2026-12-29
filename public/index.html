@@ -8,9 +8,9 @@
     />
     <meta name="theme-color" content="#153c42" />
     <title>Shuttle Grounds</title>
-    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="./style.css" />
     <script type="importmap">
-      { "imports": { "three": "/three/three.module.js" } }
+      { "imports": { "three": "./three/three.module.js" } }
     </script>
   </head>
   <body class="welcome-open">
@@ -306,7 +306,7 @@
       ><button id="petPickUp" class="secondary full">Pick up</button
       ><button id="petCall" class="secondary full">Call pet</button>
     </aside>
-    <div id="map" class="minimap">
+    <div id="map" class="minimap" hidden aria-hidden="true">
       <span>Campus map</span>
       <div class="map-grounds">
         <button id="goStadium" class="map-zone stadium-zone">
@@ -324,18 +324,18 @@
       ><button id="serveAction" class="quiet" hidden>Serve</button
       ><button id="obstacleToggle" class="quiet">🏁 Obstacles</button
       ><button id="dormToggle" class="quiet">⌂ My dorm</button
-      ><button id="petToggle" class="quiet" hidden>🐾 Pet</button
-      ><button id="restToggle" class="quiet" hidden>Rest (L)</button
+      ><button id="interactToggle" class="quiet">Inter</button
+      ><button id="restToggle" class="quiet" hidden>Rest (E)</button
       ><button id="vendingToggle" class="quiet" hidden>🥤 Vending</button
       ><button id="stopPractice" class="quiet" hidden>End practice</button>
     </div>
     <div class="bottom-hud">
       <div id="hint" class="hint">WASD to move · Drag or click to look</div>
       <div class="keys">
-        <span><kbd>WASD</kbd> Move</span><span><kbd>Space</kbd> Jump</span
-        ><span><kbd>Caps Lock</kbd> Fast walk</span
-        ><span><kbd>Shift</kbd> Sprint</span><span><kbd>C</kbd> Dash</span
-        ><span><kbd>LMB</kbd> Hit</span><span><kbd>V</kbd> Smash</span>
+        <span><kbd>WASD</kbd> Walk</span
+        ><span><kbd>Space</kbd> Double jump</span
+        ><span><kbd>Shift</kbd> Run</span><span><kbd>E</kbd> Use / hit</span
+        ><span><kbd>Q</kbd> Transport</span><span><kbd>V</kbd> Smash</span>
       </div>
       <div class="inventory-hud">
         <div id="hotbar" class="hotbar" aria-label="Five inventory slots"></div>
@@ -351,15 +351,27 @@
         <div id="stick"></div>
       </div>
       <div class="touch-buttons">
-        <button id="touchFast">Fast</button>
-        <button id="touchTurbo">Dash</button
-        ><button id="touchInteract">Sit</button
-        ><button id="touchSlide">Slide</button
-        ><button id="touchSprint">Sprint</button
+        <button id="touchTurbo">Run</button
+        ><button id="touchVehicle">Ride</button
         ><button id="touchJump">Jump</button
-        ><button id="touchHit" class="hit">Hit</button>
+        ><button id="touchHit" class="hit">Inter</button>
       </div>
     </div>
+    <button id="activityExit" class="quiet activity-exit" hidden>
+      Leave activity
+    </button>
+    <aside id="vehiclePanel" class="panel vehicle-panel" hidden>
+      <div class="menu-head">
+        <h2>Choose your ride</h2>
+        <button id="closeVehicle" class="icon">×</button>
+      </div>
+      <button id="mount-scooter" class="secondary full">Scooter</button
+      ><button id="mount-skateboard" class="secondary full">Skateboard</button
+      ><button id="mount-bicycle" class="secondary full">Bicycle</button
+      ><button id="mount-motorcycle" class="secondary full">Motorcycle</button
+      ><button id="mount-car" class="secondary full">Car</button
+      ><button id="dismountVehicle" class="quiet full">Dismount</button>
+    </aside>
     <div id="restHud" class="race-hud rest-hud" hidden>
       <span>Resting in your dorm</span><strong id="restTimer">4</strong
       ><small>Recharge all energy</small
@@ -369,7 +381,7 @@
       <span id="raceTitle">Track lap</span><strong id="raceTime">0.00</strong
       ><small id="raceProgress">Reach the next marker</small>
       <div id="raceResults"></div>
-      <button id="cancelRace" class="quiet">Cancel</button>
+      <button id="cancelRace" class="quiet" hidden>Cancel</button>
     </div>
     <section id="unsupported" class="panel" hidden>
       <h2>3D graphics unavailable</h2>
@@ -378,6 +390,6 @@
         device with 3D graphics support.
       </p>
     </section>
-    <script type="module" src="/game.js"></script>
+    <script type="module" src="./game.js"></script>
   </body>
 </html>

@@ -98,3 +98,11 @@ test("every vending machine has a clear front approach", () => {
     assert.equal(clearOfVending(start.x, start.z), false);
   }
 });
+
+test("stadium opens toward the central walkway and lounge has a side entrance", () => {
+  assert.equal(constrainCampusMove(-6, 34, -12, 34).x, -12);
+  assert.ok(constrainCampusMove(-6, 24, -12, 24).x > -9);
+  assert.equal(constrainCampusMove(-13.5, -35, -13.5, -39).z, -39);
+  assert.ok(constrainCampusMove(-43, -35, -43, -39).z > -37);
+  assert.equal(constrainCampusMove(-43, -40, -43, -43).z, -43);
+});

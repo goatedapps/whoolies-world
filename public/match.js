@@ -114,7 +114,12 @@ export function swing(
   smash = false,
   serveAim = 0,
 ) {
-  if (match.phase === "finished" || match.phase === "pause") return false;
+  if (
+    match.phase === "finished" ||
+    match.phase === "pause" ||
+    match.phase === "countdown"
+  )
+    return false;
   const serving = match.phase === "serve";
   if (smash && (serving || (match.hitCounts[player.id] || 0) < 3)) return false;
   if (serving && match.serveWait > 0) return false;
@@ -260,13 +265,13 @@ function point(match, team, players = [], reason = "") {
     match.intervalTaken = false;
     match.swappedDecider = false;
     for (const p of players) p.serviceRight = undefined;
-    match.delay = match.practice ? 3 : 120;
+    match.delay = 0;
     match.message = `Game to Team ${team === 0 ? "A" : "B"}`;
   } else {
     match.message = `${reason ? reason + " · " : ""}Point to Team ${team === 0 ? "A" : "B"}`;
     if (own === 11 && !match.intervalTaken && !match.practice) {
       match.intervalTaken = true;
-      match.delay = 60;
+      match.delay = 0;
       if (
         match.games[0] === 1 &&
         match.games[1] === 1 &&
@@ -281,6 +286,15 @@ function point(match, team, players = [], reason = "") {
 }
 
 export function updateMatch(match, dt, players) {
+  if (match.phase === "countdown") {
+    match.delay = Math.max(0, match.delay - dt);
+    match.message =
+      match.delay > 0
+        ? `Get ready · ${Math.ceil(match.delay)}`
+        : "Ready to serve";
+    if (match.delay > 0) return;
+    match.phase = "serve";
+  }
   if (match.phase === "serve") {
     if (!match.servingId) prepareServe(match, players);
     match.serveWait = Math.max(0, (match.serveWait || 0) - dt);
@@ -328,6 +342,7 @@ export function updateMatch(match, dt, players) {
 }
 
 export function updateAI(match, dt, players, level = "intermediate") {
+  if (match.phase === "countdown") return;
   const speed =
     { beginner: 5.0, intermediate: 7.6, advanced: 10.0 }[level] || 7.6;
   const shuttle = match.shuttle;

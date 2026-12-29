@@ -3,8 +3,12 @@ import {
   SLIDES,
   slidePosition,
   swingPosition,
+  EXTRA_RIDES,
+  ZIP_TOTAL_TIME,
+  ridePose,
   playgroundPlatformHeight,
 } from "./public/playground.js";
+import { VEHICLE_KINDS } from "./public/controls.js";
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve, extname } from "node:path";
@@ -70,6 +74,10 @@ const mime = {
 };
 const server = http.createServer(async (req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
+  if (path === "/health") {
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ status: "ok" }));
+    return;
+  }
   const root = resolve(
     path.startsWith("/three/") ? "node_modules/three/build" : "public",
   );
@@ -390,25 +398,50 @@ wss.on("connection", (ws) => {
         return error(
           "All players need stamina and must be awake before starting a match.",
         );
-      const counts = [0, 1].map(
-        (team) => players.filter((p) => p.team === team).length,
-      );
-      if (
-        counts[0] !== counts[1] ||
-        !counts[0] ||
-        players.some((p) => p.id !== ws.id && !p.ready)
-      )
-        return error("Choose equal teams and wait for everyone to be ready.");
       const competition = Boolean(m.competition || m.finals);
       if (competition && players.some((p) => !p.npc && !isQualified(p.wins)))
         return error(
           "Every player needs ten match wins to enter competitions or finals.",
         );
-      if (!competition && players.some((p) => p.npc))
-        return error(
-          "Friendly matches are for human players. Choose a competition to play with NPCs.",
+      if (!competition) {
+        for (const p of players) if (p.npc) room.players.delete(p.id);
+        const humans = roster(room);
+        if (humans.length < 2)
+          return error("Invite at least one friend first.");
+        const counts = [0, 1].map(
+          (team) => humans.filter((p) => p.team === team).length,
         );
-      room.match = createMatch();
+        const size = Math.max(...counts);
+        for (const team of [0, 1])
+          for (let i = counts[team]; i < size; i++) {
+            const id = `npc-${randomBytes(3).toString("hex")}`;
+            room.players.set(id, {
+              id,
+              npc: true,
+              autoNPC: true,
+              avatar: safeAvatar({
+                name: `Partner ${i + 1} (NPC)`,
+                shirt: team === 0 ? 0 : 2,
+              }),
+              wins: 0,
+              team,
+              ready: true,
+              x: 0,
+              y: 0,
+              z: 15,
+              yaw: 0,
+              swing: 0,
+            });
+          }
+      } else {
+        const counts = [0, 1].map(
+          (team) => players.filter((p) => p.team === team).length,
+        );
+        if (!counts[0] || counts[0] !== counts[1])
+          return error("Choose equal teams.");
+      }
+      const court = competition ? "stadium" : "practice";
+      room.match = createMatch(court, { target: 21, gamesToWin: 2 });
       room.match.server = Math.random() < 0.5 ? 0 : 1;
       room.race = null;
       room.match.id = randomBytes(8).toString("hex");
@@ -422,16 +455,23 @@ wss.on("connection", (ws) => {
           p.serviceRight = undefined;
           p.moving = false;
           p.carryingPet = false;
+          p.vehicle = null;
           p.eatingUntil = 0;
           if (!p.npc) equipForMatch(p.inventory);
-          spawnOnCourt(p, "stadium", i, members.length);
+          spawnOnCourt(p, court, i, members.length);
         });
       }
       prepareServe(room.match, [...room.players.values()]);
+      room.match.phase = "countdown";
+      room.match.delay = 5;
+      room.match.message = "Get ready · 5";
     }
     if (m.type === "end" && room.host === ws.id) {
       room.match = null;
-      for (const p of room.players.values()) p.ready = false;
+      for (const p of room.players.values()) {
+        p.ready = false;
+        if (p.autoNPC) room.players.delete(p.id);
+      }
     }
     if (m.type === "move" && [m.x, m.y, m.z, m.yaw].every(Number.isFinite)) {
       if (player.resting) return;
@@ -447,7 +487,7 @@ wss.on("connection", (ws) => {
         Math.min(0.25, (now - (player.lastMove || now - 50)) / 1000),
       );
       player.lastMove = now;
-      const center = COURTS.stadium;
+      const center = COURTS[room.match?.court || "stadium"];
       const sign = sideOf(room.match, player.team);
       player.moving = Math.hypot(m.x - player.x, m.z - player.z) > 0.04;
       const lane = room.race?.lanes[player.id];
@@ -462,12 +502,12 @@ wss.on("connection", (ws) => {
             m.raceId === room.race.id && Date.now() >= room.race.startsAt
               ? clamp(Number(m.raceDistance) || 0, progress, COURSE_LENGTH)
               : progress;
-          const jump = clamp(Number(m.raceJump) || 0, 0, 1.6);
+          const jump = clamp(Number(m.raceJump) || 0, 0, 3.4);
           const distance = advanceCourse(
             progress,
             Math.min(
               requested - progress,
-              15 * dt * (isClimbing(progress) ? 0.42 : 1),
+              25 * dt * (isClimbing(progress) ? 0.42 : 1),
             ),
             Math.max(jump, player.raceJump || 0),
             false,
@@ -525,7 +565,11 @@ wss.on("connection", (ws) => {
       const sameRide = player.ride === m.ride;
       const closeRide =
         ridePlace &&
-        Math.hypot(player.x - ridePlace.x, player.z - ridePlace.z) < 5;
+        (Math.hypot(player.x - ridePlace.x, player.z - ridePlace.z) < 5 ||
+          (m.ride === "monkey" &&
+            Math.abs(player.x - ridePlace.x) < 3 &&
+            player.z >= ridePlace.z - 3 &&
+            player.z <= ridePlace.endZ + 2));
       const nearPrevious = Math.hypot(player.x - m.x, player.z - m.z) < 3.5;
       if (!room.match && ridePlace && (sameRide ? nearPrevious : closeRide)) {
         if (
@@ -548,11 +592,13 @@ wss.on("connection", (ws) => {
                   m.ride,
                   clamp(
                     (Number(m.rideProgress) || 0) /
-                      (m.ride === "slide" ? 4 : 6),
+                      (m.ride === "slide" ? 2.6 : 3.7),
                     0,
                     1,
                   ),
                 )
+              : EXTRA_RIDES.includes(m.ride)
+                ? ridePose(m.ride, clamp(Number(m.rideProgress) || 0, 0, m.ride === "zipline" ? ZIP_TOTAL_TIME : 100000))
               : {
                   x: m.x,
                   z: m.z,
@@ -564,6 +610,7 @@ wss.on("connection", (ws) => {
           hanging: Boolean(m.hanging),
           climbing: Boolean(m.climbing),
           ride: m.ride,
+          rideProgress: Number(m.rideProgress) || 0,
           swingAngle,
           roundAngle,
         });
@@ -589,6 +636,28 @@ wss.on("connection", (ws) => {
         });
         return;
       }
+      if (!room.match && SLIDES.includes(player.ride) && !m.ride) {
+        const end = slidePosition(player.ride, 1);
+        if (
+          Math.hypot(m.x - end.x, m.z - end.z) < 2.5 &&
+          Math.hypot(player.x - end.x, player.z - end.z) < 4
+        ) {
+          Object.assign(player, {
+            x: m.x,
+            z: m.z,
+            y: clamp(m.y, 0, 1),
+            yaw: m.yaw,
+            ride: null,
+            sitting: false,
+          });
+          return;
+        }
+      }
+      player.vehicle = room.match
+        ? null
+        : VEHICLE_KINDS.includes(m.vehicle)
+          ? m.vehicle
+          : null;
       player.sitting = false;
       player.hanging = false;
       player.climbing = false;
@@ -607,7 +676,7 @@ wss.on("connection", (ws) => {
       );
       if (player.stamina <= 0) {
         const distance = Math.hypot(m.x - player.x, m.z - player.z);
-        const allowed = 2.6 * dt + 0.08;
+        const allowed = 4.4 * dt + 0.08;
         if (distance > allowed) {
           m.x = player.x + ((m.x - player.x) * allowed) / distance;
           m.z = player.z + ((m.z - player.z) * allowed) / distance;

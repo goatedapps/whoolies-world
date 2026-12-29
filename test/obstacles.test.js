@@ -7,11 +7,11 @@ import {
   coursePosition,
   advanceCourse,
 } from "../public/obstacles.js";
-test("three distinct lanes have jump-gated hurdles and a finish line", () => {
-  assert.equal(COURSE_LANES, 3);
+test("four distinct lanes have jump-gated hurdles and a finish line", () => {
+  assert.equal(COURSE_LANES, 4);
   assert.equal(
-    new Set([0, 1, 2].map((lane) => coursePosition(lane, 0).z)).size,
-    3,
+    new Set([0, 1, 2, 3].map((lane) => coursePosition(lane, 0).z)).size,
+    4,
   );
   for (const hurdle of HURDLES) {
     assert.equal(advanceCourse(hurdle.at - 1, 2, 0), hurdle.at - 0.65);

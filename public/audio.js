@@ -1,10 +1,10 @@
 const CLIPS = {
-  hit: "/audio/racket-hit.wav",
-  win: "/audio/nice-shot.wav",
-  miss: "/audio/try-again.wav",
-  cheer: "/audio/crowd-cheer.wav",
-  eat: "/audio/eating-crunch.mp3",
-  drink: "/audio/drinking-slurp.mp3",
+  hit: "./audio/racket-hit.wav",
+  win: "./audio/nice-shot.wav",
+  miss: "./audio/try-again.wav",
+  cheer: "./audio/crowd-cheer.wav",
+  eat: "./audio/eating-crunch.mp3",
+  drink: "./audio/drinking-slurp.mp3",
 };
 
 const preferences = () => {
@@ -22,7 +22,7 @@ const preferences = () => {
 
 export function createGameAudio(effectsButton, musicButton) {
   const settings = preferences();
-  const music = new Audio("/audio/campus-loop.wav");
+  const music = new Audio("./audio/campus-loop.wav");
   music.loop = true;
   music.preload = "auto";
   music.volume = 0.34;
