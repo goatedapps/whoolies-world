@@ -125,6 +125,20 @@
               /><button id="join" class="secondary">Join</button>
             </div>
           </div>
+          <button id="themeToggle" class="secondary full" aria-expanded="false" aria-controls="themeSettings">
+            Colour theme <span aria-hidden="true">◉</span>
+          </button>
+          <section id="themeSettings" class="theme-settings" aria-label="Colour theme settings" hidden>
+            <fieldset>
+              <legend>Menu theme</legend>
+              <div id="menuThemeSwatches" class="theme-swatches"></div>
+            </fieldset>
+            <fieldset>
+              <legend>Car colour</legend>
+              <div id="carColorSwatches" class="theme-swatches"></div>
+            </fieldset>
+            <button id="themeDone" class="primary full">Done</button>
+          </section>
           <div class="divider"><span></span> or explore <span></span></div>
           <button id="explore" class="secondary full">
             Explore the campus <span>↗</span>

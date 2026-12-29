@@ -8,6 +8,7 @@ import {
   ridePose,
   playgroundPlatformHeight,
 } from "./public/playground.js";
+import { normalizeCarColor } from "./public/themes.js";
 import { VEHICLE_KINDS } from "./public/controls.js";
 import http from "node:http";
 import { readFile } from "node:fs/promises";
@@ -172,6 +173,7 @@ const safeAvatar = (a) => ({
   shirt: Number.isInteger(a?.shirt) ? clamp(a.shirt, 0, 5) : 0,
   shoes: Number.isInteger(a?.shoes) ? clamp(a.shoes, 0, 3) : 0,
   racket: Number.isInteger(a?.racket) ? clamp(a.racket, 0, 3) : 0,
+  carColor: normalizeCarColor(a?.carColor),
   hairStyle: Number.isInteger(a?.hairStyle) ? clamp(a.hairStyle, 0, 2) : 0,
   jerseyStyle: Number.isInteger(a?.jerseyStyle)
     ? clamp(a.jerseyStyle, 0, 2)

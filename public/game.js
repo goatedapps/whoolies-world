@@ -1,3 +1,4 @@
+import { MENU_THEMES, CAR_COLORS, normalizeMenuTheme, normalizeCarColor } from "./themes.js";
 import { websocketUrl } from "./multiplayer.js";
 import {
   EXTRA_RIDES,
@@ -134,6 +135,9 @@ let appearance = load("shuttle.avatar", {
   shoes: 0,
   racket: 0,
 });
+appearance.carColor = normalizeCarColor(appearance.carColor);
+let menuTheme = normalizeMenuTheme(load("shuttle.menuTheme", "pink"));
+document.documentElement.style.setProperty("--theme-hue-shift", MENU_THEMES[menuTheme].shift + "deg");
 let wins = Math.max(0, Number(load("shuttle.wins", 0)) || 0);
 let credited = new Set(load("shuttle.credited", []));
 let inventory = normalizeInventory(load("shuttle.inventory", null));
@@ -751,6 +755,47 @@ document
   );
 $("menuToggle").onclick = () =>
   panelOpen() ? closePanels() : openPanel(room ? "room" : "menu");
+function renderThemeSwatches(id, palette, selected, onSelect) {
+  const container = $(id);
+  container.replaceChildren();
+  for (const [key, item] of Object.entries(palette)) {
+    const button = document.createElement("button");
+    button.className = "theme-swatch";
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(key === selected));
+    const dot = document.createElement("span");
+    dot.className = "theme-dot";
+    dot.style.backgroundColor = item.color;
+    dot.setAttribute("aria-hidden", "true");
+    button.append(dot, document.createTextNode(item.label));
+    button.onclick = () => {
+      onSelect(key);
+      for (const choice of container.children)
+        choice.setAttribute("aria-pressed", String(choice === button));
+    };
+    container.append(button);
+  }
+}
+function showThemeSettings(visible) {
+  show("themeSettings", visible);
+  $("themeToggle").setAttribute("aria-expanded", String(visible));
+}
+$("themeToggle").onclick = () => showThemeSettings($("themeSettings").hidden);
+$("themeDone").onclick = () => showThemeSettings(false);
+renderThemeSwatches("menuThemeSwatches", MENU_THEMES, menuTheme, (key) => {
+  menuTheme = key;
+  document.documentElement.style.setProperty("--theme-hue-shift", MENU_THEMES[key].shift + "deg");
+  save("shuttle.menuTheme", key);
+});
+renderThemeSwatches("carColorSwatches", CAR_COLORS, appearance.carColor, (key) => {
+  appearance.carColor = key;
+  save("shuttle.avatar", appearance);
+  if (vehicleKind === "car") {
+    scene.remove(vehicleModel);
+    vehicleModel = createVehicle(scene, "car", key);
+  }
+  if (room) send("avatar", { avatar: appearance });
+});
 $("closeMenu").onclick = closePanels;
 $("minimizeRoom").onclick = closePanels;
 $("explore").onclick = () => {
@@ -954,7 +999,7 @@ function mountVehicle(kind) {
   if (vehicleKind === kind) return;
   if (vehicleModel) scene.remove(vehicleModel);
   vehicleKind = kind;
-  vehicleModel = kind ? createVehicle(scene, kind) : null;
+  vehicleModel = kind ? createVehicle(scene, kind, appearance.carColor) : null;
   player.vehicle = kind;
   if (kind) notice(`Mounted ${kind}. Q to change or dismount.`);
 }
@@ -2587,7 +2632,7 @@ function animate(now) {
       if (remote.vehicleModel) scene.remove(remote.vehicleModel);
       remote.vehicleKind = target.vehicle;
       remote.vehicleModel = target.vehicle
-        ? createVehicle(scene, target.vehicle)
+        ? createVehicle(scene, target.vehicle, target.avatar.carColor)
         : null;
     }
     const blend = EXTRA_RIDES.includes(target.ride) ? 1 : Math.min(1, dt * 17);

@@ -9,6 +9,7 @@ import {
   SWING_LENGTH,
 } from "./playground.js";
 import * as T from "three";
+import { CAR_COLORS, normalizeCarColor } from "./themes.js";
 import { COURTS, HALF_LENGTH, HALF_WIDTH, SINGLES_WIDTH } from "./match.js";
 import {
   inParkourArea,
@@ -2018,11 +2019,12 @@ export function buildWorld(scene) {
   };
 }
 
-export function createVehicle(scene, kind) {
+export function createVehicle(scene, kind, carColor) {
   const group = new T.Group();
   scene.add(group);
   const frame = new T.MeshStandardMaterial({
-    map: bitmap(
+    color: kind === "car" ? CAR_COLORS[normalizeCarColor(carColor)].color : "#ffffff",
+    map: kind === "car" ? null : bitmap(
       kind === "bicycle"
         ? "./textures/bike-enamel.jpg"
         : "./textures/scooter-finish.jpg",
