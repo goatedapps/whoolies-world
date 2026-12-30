@@ -10,6 +10,7 @@ import {
   vehicleSeatHeight,
   VEHICLE_KINDS,
   seatedVehicle,
+  acceptsPassenger,
 } from "../public/controls.js";
 
 const near = (actual, expected) =>
@@ -53,10 +54,16 @@ test("motorcycle and car are quicker than light transport and ship has a strong 
   assert.ok(travelSpeed(true, false, "ship") > travelSpeed(false, false, "ship") * 2);
 });
 
-test("all vehicle passenger seats stay separate while turning", () => {
+test("all vehicle rider positions stay separate while turning", () => {
   for (const vehicle of VEHICLE_KINDS) {
-    assert.ok(seatedVehicle(vehicle));
-    assert.ok(vehicleSeatHeight(vehicle, 0) > 0 && vehicleSeatHeight(vehicle, 1) > 0);
+    assert.equal(seatedVehicle(vehicle), !["skateboard", "scooter"].includes(vehicle));
+    assert.ok(vehicleSeatHeight(vehicle, 0) > 0);
+    assert.equal(acceptsPassenger(vehicle), vehicle !== "skateboard");
+    if (!acceptsPassenger(vehicle)) {
+      assert.equal(vehicleSeatHeight(vehicle, 1), 0);
+      continue;
+    }
+    assert.ok(vehicleSeatHeight(vehicle, 1) > 0);
     const driver = { x: 10, z: 15, y: 0, yaw: Math.PI / 3, vehicle };
     const front = vehicleSeatPose(driver, 0), rear = vehicleSeatPose(driver, 1);
     assert.ok(Math.hypot(front.x-rear.x,front.z-rear.z) >= 0.95);
@@ -64,14 +71,14 @@ test("all vehicle passenger seats stay separate while turning", () => {
   }
 });
 
-test("skateboard ollie lifts and tilts the deck, keeping both seat positions connected", () => {
+test("skateboard ollie lifts and tilts the deck, keeping the solo rider on it", () => {
   assert.deepEqual(skateboardTrickPose(null), {lift: 0, pitch: 0});
   assert.deepEqual(skateboardTrickPose(1), {lift: 0, pitch: 0});
   const pose = skateboardTrickPose(0.25);
   assert.ok(pose.lift > 1 && pose.pitch > 0);
   assert.ok(skateboardTrickPose(0.75).pitch < 0);
   const driver = {vehicle: "skateboard", x: 3, z: 4, y: pose.lift, yaw: 0, skateTrick: 0.25};
-  const front = vehicleSeatPose(driver, 0), rear = vehicleSeatPose(driver, 1);
-  assert.ok(front.y > rear.y);
-  assert.ok(front.z < rear.z);
+  const rider = vehicleSeatPose(driver, 0);
+  near(rider.y + vehicleSeatHeight("skateboard"), pose.lift + 0.30 * Math.cos(pose.pitch));
+  near(rider.z, driver.z + 0.30 * Math.sin(pose.pitch));
 });

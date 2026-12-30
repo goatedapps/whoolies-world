@@ -2126,22 +2126,19 @@ export function createVehicle(scene, kind, vehicleColor) {
     }
   }
   if (kind === "skateboard") {
-    body(0, 0.23, 0, 0.76, 0.04, 3.55, wood);
-    body(0, 0.27, 0, 0.87, 0.09, 3.65, frame);
-    body(0, 0.325, 0, 0.65, 0.045, 3.38, grip);
+    body(0, 0.23, 0, 0.76, 0.04, 1.95, wood);
+    body(0, 0.27, 0, 0.87, 0.09, 2.05, frame);
+    body(0, 0.325, 0, 0.65, 0.045, 1.78, grip);
     for (const side of [-1, 1]) {
-      const tail = body(0, 0.38, side * 1.83, 0.8, 0.085, 0.42, frame);
+      const tail = body(0, 0.38, side * 1.03, 0.8, 0.085, 0.42, frame);
       tail.rotation.x = -side * 0.27;
-      const top = body(0, 0.43, side * 1.83, 0.6, 0.035, 0.32, grip);
+      const top = body(0, 0.43, side * 1.03, 0.6, 0.035, 0.32, grip);
       top.rotation.x = -side * 0.27;
-      body(0, 0.235, side * 1.45, 0.38, 0.1, 0.2, alloy);
-      bar([-0.47, 0.14, side * 1.45], [0.47, 0.14, side * 1.45], 0.045, alloy);
-      for (const x of [-0.44, 0.44]) wheel(x, 0.14, side * 1.45, 0.14);
+      body(0, 0.235, side * 0.65, 0.38, 0.1, 0.2, alloy);
+      bar([-0.47, 0.14, side * 0.65], [0.47, 0.14, side * 0.65], 0.045, alloy);
+      for (const x of [-0.44, 0.44]) wheel(x, 0.14, side * 0.65, 0.14);
     }
-    tandemSeats(0.75, 0.72, 0.35);
-    for (const seat of VEHICLE_SEATS[kind]) {
-      bar([-0.42, seat.height - 0.27, seat.z - 0.22], [0.42, seat.height - 0.27, seat.z - 0.22], 0.045, alloy);
-    }
+
   } else if (kind === "scooter") {
     body(0, 0.32, 0, 0.72, 0.16, 3.2, frame);
     body(0, 0.415, 0, 0.66, 0.045, 3.05, grip);
@@ -2157,9 +2154,7 @@ export function createVehicle(scene, kind, vehicleColor) {
       bar([side * 0.29, 1.96, -1.41], [side * 0.47, 1.96, -1.41], 0.065, grip);
     body(0, 0.56, 1.62, 0.24, 0.11, 0.22, frame);
     body(0, 1.54, -1.47, 0.18, 0.14, 0.08, material("#f8e4af"));
-    tandemSeats(0.71, 0.67, 0.44);
-    bar([-0.42, 1.51, 1.30], [0.42, 1.51, 1.30], 0.07, grip);
-    for (const x of [-0.38, 0.38]) bar([x, 0.45, 1.3], [x, 1.51, 1.3], 0.05, alloy);
+
   } else if (kind === "motorcycle") {
     wheel(0, 0.61, -1.45, 0.61);
     wheel(0, 0.61, 1.72, 0.61);
@@ -2450,7 +2445,7 @@ export function createAvatar(scene, appearance, name, team) {
       squishyToy.visible = false;
       handCard.visible = false;
       mouth.scale.y = 0.04;
-      arms[1].rotation.z = 0;
+      arms[0].rotation.z = arms[1].rotation.z = 0;
       shadow.visible = true;
       limb.position.y = (p.y || 0) - (p.sitting ? 1.05 : 0);
       limb.rotation.y = -p.yaw;
@@ -2474,10 +2469,18 @@ export function createAvatar(scene, appearance, name, team) {
         arms[0].rotation.x = arms[1].rotation.x = Math.PI * 0.93;
       } else if (p.vehicle) {
         racket.visible = false;
-        arms[0].rotation.x = arms[1].rotation.x =
-          p.passenger ? 0.9 : p.vehicle === "scooter" ? 1.4 : p.vehicle === "ship" ? 1.15 : 0.9;
-        legs[0].rotation.x = legs[1].rotation.x =
-          p.vehicle === "bicycle" || p.vehicle === "motorcycle" ? 0.55 : Math.PI / 2;
+        if (p.vehicle === "skateboard") {
+          arms[0].rotation.x = arms[1].rotation.x = 0.35;
+          arms[0].rotation.z = -0.48;
+          arms[1].rotation.z = 0.48;
+          legs[0].rotation.x = legs[1].rotation.x = 0;
+        } else if (p.vehicle === "scooter") {
+          arms[0].rotation.x = arms[1].rotation.x = p.passenger ? 0.9 : 1.2;
+          legs[0].rotation.x = legs[1].rotation.x = 0;
+        } else {
+          arms[0].rotation.x = arms[1].rotation.x = p.passenger ? 0.9 : p.vehicle === "ship" ? 1.15 : 0.9;
+          legs[0].rotation.x = legs[1].rotation.x = p.vehicle === "bicycle" || p.vehicle === "motorcycle" ? 0.55 : Math.PI / 2;
+        }
       } else if (p.sitting) {
         legs[0].rotation.x = legs[1].rotation.x = Math.PI / 2;
         arms[0].rotation.x = arms[1].rotation.x = 0.7;

@@ -19,8 +19,8 @@ export function turnToward(current, target, dt, maxSpeed = 4.8) {
 
 export const VEHICLE_KINDS = ["scooter", "skateboard", "bicycle", "motorcycle", "car", "ship"];
 export const VEHICLE_SEATS = {
-  scooter: [{ x: 0, z: -0.65, height: 1.26 }, { x: 0, z: 0.85, height: 1.26 }],
-  skateboard: [{ x: 0, z: -0.78, height: 0.87 }, { x: 0, z: 0.88, height: 0.87 }],
+  scooter: [{ x: 0, z: -0.65, height: 0.39 }, { x: 0, z: 0.85, height: 0.39 }],
+  skateboard: [{ x: 0, z: 0, height: 0.30 }],
   bicycle: [{ x: 0, z: -0.15, height: 1.58 }, { x: 0, z: 1.15, height: 1.58 }],
   motorcycle: [{ x: 0, z: -0.25, height: 1.45 }, { x: 0, z: 1.05, height: 1.45 }],
   car: [{ x: -0.48, z: 0, height: 0.92 }, { x: 0.48, z: 0, height: 0.92 }],
@@ -29,7 +29,8 @@ export const VEHICLE_SEATS = {
 export function vehicleSeatHeight(kind, seat = 0) {
   return VEHICLE_SEATS[kind]?.[seat]?.height || 0;
 }
-export function seatedVehicle(kind) { return VEHICLE_KINDS.includes(kind); }
+export function acceptsPassenger(kind) { return (VEHICLE_SEATS[kind]?.length || 0) > 1; }
+export function seatedVehicle(kind) { return ["bicycle", "motorcycle", "car", "ship"].includes(kind); }
 export function travelSpeed(running, exhausted, riding = false) {
   if (exhausted) return 4.4;
   if (riding === "motorcycle") return running ? 58 : 35;
