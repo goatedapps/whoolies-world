@@ -28,3 +28,11 @@ export function travelSpeed(running, exhausted, riding = false) {
   if (riding) return running ? 26 : 14;
   return running ? 23 : 7.2;
 }
+
+export function vehicleSeatPose(driver, seat) {
+  const car = driver.vehicle === "car";
+  const offsetX = car ? (seat === 0 ? -0.48 : 0.48) : 0;
+  const offsetZ = car ? 0 : (seat === 0 ? -0.9 : 1.05);
+  const cos = Math.cos(driver.yaw), sin = Math.sin(driver.yaw);
+  return { x: driver.x + offsetX * cos - offsetZ * sin, z: driver.z + offsetX * sin + offsetZ * cos, y: driver.y || 0, yaw: driver.yaw };
+}

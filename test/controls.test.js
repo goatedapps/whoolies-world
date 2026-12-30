@@ -5,6 +5,7 @@ import {
   shortestAngle,
   turnToward,
   travelSpeed,
+  vehicleSeatPose,
 } from "../public/controls.js";
 
 const near = (actual, expected) =>
@@ -46,4 +47,13 @@ test("motorcycle and car are quicker than light transport and ship has a strong 
     assert.ok(travelSpeed(true, false, kind) > travelSpeed(true, false, "bicycle"));
   }
   assert.ok(travelSpeed(true, false, "ship") > travelSpeed(false, false, "ship") * 2);
+});
+
+test("car and ship passenger seats stay separate while turning", () => {
+  for (const vehicle of ["car", "ship"]) {
+    const driver = { x: 10, z: 15, y: 0, yaw: Math.PI / 3, vehicle };
+    const front = vehicleSeatPose(driver, 0), rear = vehicleSeatPose(driver, 1);
+    assert.ok(Math.hypot(front.x-rear.x,front.z-rear.z) >= 0.95);
+    assert.equal(front.yaw, rear.yaw);
+  }
 });

@@ -5,6 +5,10 @@ import {
   ZIP_CLIMB_TIME,
   ZIP_TOTAL_TIME,
   ridePose,
+  SHARED_RIDE_CAPACITY,
+  sharedRidePose,
+  freeRideSeat,
+  advanceSharedRide,
   CLIMBS,
   SLIDES,
   slidePosition,
@@ -18,6 +22,7 @@ import {
   turnToward,
   travelSpeed,
   vehicleSeatHeight,
+  vehicleSeatPose,
   seatedVehicle,
   VEHICLE_KINDS,
 } from "./controls.js";
@@ -357,6 +362,8 @@ let cameraDistance = 8.4;
 let running = false;
 let idleSwing = null;
 let jumpsUsed = 0;
+let passengerOf = null, passengerVehicle = null, passengerExitPending = false, sharedRideExitPending = false, shipPending = false;
+const soloRideStates = {};
 let vehicleKind = null,
   vehicleModel = null;
 let ride = null,
@@ -451,6 +458,9 @@ function connect() {
     connected = false;
     if (room) {
       room = null;
+      passengerOf = null; passengerVehicle = null; shipPending = false;
+      if (ride?.shared) ride = null;
+      player.sitting = false;
       player.dorm = 0;
       world.updateDorms([player]);
       clearRemote();
@@ -462,9 +472,12 @@ function connect() {
   socket.addEventListener("message", (event) => {
     const data = JSON.parse(event.data);
     if (data.type === "hello") clientId = data.id;
-    if (data.type === "error") notice(data.message);
+    if (data.type === "error") { shipPending = false; notice(data.message); }
     if (data.type === "left") {
       room = null;
+      passengerOf = null; passengerVehicle = null; shipPending = false;
+      if (ride?.shared) ride = null;
+      player.sitting = false;
       player.dorm = 0;
       world.updateDorms([player]);
       clearRemote();
@@ -478,6 +491,15 @@ function connect() {
       room = data;
       const self = data.players.find((p) => p.id === clientId);
       if (!self) return;
+      if (!self.sharedRide) sharedRideExitPending = false;
+      if (self.sharedRide && !sharedRideExitPending && !data.match) {
+        if (!ride?.shared || ride.kind !== self.ride) { mountVehicle(null); ride = { kind: self.ride, place: PLAYGROUND[self.ride], shared: true, seat: self.rideSeat }; }
+      } else if (ride?.shared && !self.sharedRide) { ride = null; player.sitting = false; }
+      if (!self.passengerOf) passengerExitPending = false;
+      if (self.passengerOf && !passengerExitPending) {
+        mountVehicle(null); passengerOf = self.passengerOf; passengerVehicle = self.passengerVehicle;
+      } else { if (passengerOf) player.sitting = false; passengerOf = null; passengerVehicle = null; }
+      if (shipPending && data.shipDriver === clientId && self.vehicle === "ship") { shipPending = false; mountVehicle("ship"); teleport(self.x, self.z, self.yaw); }
       player.team = self.team;
       player.id = self.id;
       if (self.inventory) {
@@ -1002,19 +1024,29 @@ $("petPickUp").onclick = () => petAction("carry");
 $("petCall").onclick = () => petAction("call");
 $("petSleep").onclick = () => petAction("sleep");
 
+function leavePassenger() {
+  if (!passengerOf) return false;
+  passengerExitPending = true;
+  passengerOf = null; passengerVehicle = null; player.sitting = false;
+  if (room) send("passengerLeave");
+  return true;
+}
 function mountVehicle(kind) {
   if (vehicleKind === kind) return;
   if (vehicleModel) scene.remove(vehicleModel);
   vehicleKind = kind;
   vehicleModel = kind ? createVehicle(scene, kind, appearance.carColor) : null;
   player.vehicle = kind;
-  if (kind) notice(`Mounted ${kind}. Q to change or dismount.`);
+  if (kind) {
+    notice(`Mounted ${kind}. Q to change or dismount.`);
+    if (kind === "car" || kind === "motorcycle") gameAudio.engine();
+  }
 }
 function vehicleMenu() {
   if (
     activeMatch() ||
     restSession ||
-    ride ||
+    ride || passengerOf ||
     (race && !race.finished) ||
     player.onPlatform
   )
@@ -1053,11 +1085,27 @@ function startRide(kind, seat = null) {
     return false;
   if (CLIMBS.includes(kind) && player.y > 1) return false;
   if (kind === "ship") {
+    if (room) {
+      if (room.shipDriver) { notice("The adventure ship is already being driven."); return true; }
+      shipPending = true; send("shipMount"); return true;
+    }
+    if (vehicleKind === "ship") return false;
     mountVehicle("ship");
     teleport(place.x, place.z, Math.PI / 2);
     return true;
   }
 
+  if (Object.hasOwn(SHARED_RIDE_CAPACITY, kind)) {
+    if (room) {
+      if (freeRideSeat(kind, room.players, player.x, player.z, room.rideStates?.[kind]) < 0) { notice("That ride is full."); return false; }
+      send("rideJoin", { kind }); return true;
+    }
+    const state = soloRideStates[kind] ||= {};
+    const seatIndex = freeRideSeat(kind, [], player.x, player.z, state);
+    mountVehicle(null); ride = { kind, place, shared: true, seat: seatIndex };
+    player.sitting = true; player.onPlatform = false;
+    notice("Hold W to move · Space to exit"); return true;
+  }
   ride = {
     kind,
     place,
@@ -1101,7 +1149,9 @@ function interactRide() {
     exitRide();
     return true;
   }
-  for (const kind of ["monkey", ...CLIMBS, "swing", "carousel", ...EXTRA_RIDES])
+  const nearbyShared = Object.keys(SHARED_RIDE_CAPACITY).filter(kind => nearby(PLAYGROUND[kind], 3.8)).sort((a,b) => Math.hypot(player.x-PLAYGROUND[a].x,player.z-PLAYGROUND[a].z)-Math.hypot(player.x-PLAYGROUND[b].x,player.z-PLAYGROUND[b].z));
+  for (const kind of nearbyShared) if (startRide(kind)) return true;
+  for (const kind of ["monkey", ...CLIMBS, ...EXTRA_RIDES.filter(kind => !Object.hasOwn(SHARED_RIDE_CAPACITY,kind))])
     if (startRide(kind)) return true;
   const seat = COURTSIDE_SEATS.filter((point) => nearby(point, 2.6)).sort(
     (a, b) =>
@@ -1112,8 +1162,12 @@ function interactRide() {
 }
 function exitRide() {
   if (!ride) return;
-  const { place, kind, time } = ride;
+  const { place, kind, time, shared } = ride;
   ride = null;
+  if (shared) {
+    if (room) { sharedRideExitPending = true; send("rideLeave"); }
+    player.sitting = false; teleport(place.x, place.z - (kind === "carousel" ? 4 : 3.5), player.yaw); return;
+  }
   player.sitting = false;
   player.hanging = false;
   player.climbing = false;
@@ -1146,6 +1200,11 @@ function updateRide(dt) {
   const backward =
     keys.has("KeyS") || keys.has("ArrowDown") || joystick.z > 0.1;
   const direction = Number(forward) - Number(backward);
+  if (ride.shared) {
+    const state = room ? room.rideStates?.[kind] || {} : advanceSharedRide(kind, soloRideStates[kind] ||= {}, forward, dt);
+    Object.assign(player, sharedRidePose(kind, state, ride.seat), { sitting: true });
+    cameraYaw = player.yaw; return;
+  }
   if (SLIDES.includes(kind)) {
     ride.time += dt;
     const progress = Math.min(1, ride.time / (kind === "slide" ? 2.6 : 3.7));
@@ -1238,6 +1297,7 @@ function updateRide(dt) {
   world.updatePlayground(swingAngle, roundAngle);
 }
 function goTo(area) {
+  leavePassenger();
   if (ride) exitRide();
   if ((race && !race.finished) || restSession)
     return notice("Finish your race or rest first.");
@@ -1294,6 +1354,7 @@ function useEnergy(amount) {
   }
 }
 function beginRest() {
+  leavePassenger();
   if (ride) exitRide();
   mountVehicle(null);
   if (restSession) {
@@ -1480,6 +1541,11 @@ function squeezeSelected() {
 }
 function interact() {
   if (panelOpen()) return;
+  if (leavePassenger()) return;
+  if (room && !vehicleKind && !ride && !activeMatch()) {
+    const driver = room.players.find(p => p.id !== clientId && ["car", "ship"].includes(p.vehicle) && nearby(p, 4) && !room.players.some(r => r.passengerOf === p.id));
+    if (driver) { send("passengerJoin", { driver: driver.id }); return; }
+  }
   if (activeMatch()) return doHit();
   if (vehicleKind === "ship") { mountVehicle(null); return; }
   if (inventory.slots[inventory.selected]?.kind === "food")
@@ -1605,6 +1671,7 @@ function stopSolo() {
   show("stopPractice", false);
 }
 function startSolo(court, selection, finals = false) {
+  leavePassenger();
   checkStaminaDay();
   if (ride) exitRide();
   mountVehicle(null);
@@ -1705,6 +1772,7 @@ $("stopPractice").onclick = () => {
 };
 
 function doJump() {
+  if (leavePassenger()) return;
   if (ride) {
     exitRide();
     return;
@@ -2044,6 +2112,7 @@ const marker = new T.Mesh(
 scene.add(marker);
 marker.visible = false;
 function startRace(kind = "track") {
+  leavePassenger();
   if (ride) exitRide();
   mountVehicle(null);
   if (race && !race.finished) return notice("Finish your current race first.");
@@ -2059,6 +2128,7 @@ function startRace(kind = "track") {
   beginRace(3000, null, 0, kind);
 }
 function beginRace(countdown, id = null, lane = 0, kind = "track") {
+  mountVehicle(null); passengerOf = null; passengerVehicle = null;
   closePanels();
   if (solo?.phase === "finished") stopSolo();
   const start =
@@ -2093,6 +2163,8 @@ function cancelRace() {
 $("serveAction").onclick = () => doHit();
 $("raceToggle").onclick = () => startRace("track");
 $("obstacleToggle").onclick = () => startRace("obstacle");
+$("closeRestHud").onclick = () => $("wake").click();
+$("closeRaceHud").onclick = () => race?.finished ? cancelRace() : $("cancelRace").click();
 $("cancelRace").onclick = () => {
   if (room && room.host === clientId) send("raceCancel");
   else if (room && race?.id) send("raceWithdraw", { id: race.id });
@@ -2172,6 +2244,11 @@ function movement(dt) {
   if (stamina.remaining <= 0) exhausted = true;
   if (stamina.remaining >= ENERGY_RECOVERY) exhausted = false;
   if (restSession) return;
+  if (passengerOf && room) {
+    const driver = room.players.find(p => p.id === passengerOf);
+    if (driver) Object.assign(player, vehicleSeatPose(driver, 1), { sitting: true });
+    return;
+  }
   if (ride) {
     const before = { x: player.x, y: player.y, z: player.z };
     updateRide(dt);
@@ -2461,7 +2538,9 @@ function updateHud(match) {
   else if (Math.hypot(player.x - coachMorgan.x, player.z - coachMorgan.z) < 7)
     hint = "Challenge Coach Margaret · E";
   if (!activeMatch() && !ride) {
-    if (
+    if (passengerOf) hint = "Passenger · Space or E to exit";
+    else if (room?.players.some(p => p.id !== clientId && ["car", "ship"].includes(p.vehicle) && nearby(p, 4))) hint = "E · Ride as passenger";
+    else if (
       SLIDES.some(
         (kind) =>
           nearby(PLAYGROUND[kind], 4) &&
@@ -2478,7 +2557,7 @@ function updateHud(match) {
     else if (EXTRA_RIDES.some((kind) => nearby(PLAYGROUND[kind], 3.8)))
       hint = "E · " + PLAYGROUND[EXTRA_RIDES.find((kind) => nearby(PLAYGROUND[kind], 3.8))].label;
     else if (
-      nearby(PLAYGROUND.swing, 4) ||
+      nearby(PLAYGROUND.swing, 4) || nearby(PLAYGROUND.swingTwo, 4) ||
       nearby(PLAYGROUND.carousel, 4) ||
       COURTSIDE_SEATS.some((p) => nearby(p, 2.6))
     )
@@ -2579,7 +2658,7 @@ function animate(now) {
 
     credit(solo, player.team);
   }
-  if (room && now - lastSend > 45) {
+  if (room && !shipPending && now - lastSend > 45) {
     send("move", {
       x: player.x,
       y: player.y,
@@ -2594,6 +2673,7 @@ function animate(now) {
       climbing: player.climbing,
       onPlatform: player.onPlatform,
       rideProgress: ride?.time,
+      rideForward: keys.has("KeyW") || keys.has("ArrowUp") || joystick.z < -0.1,
       ride: ride?.kind,
       vehicle: vehicleKind,
       swingAngle,
@@ -2625,9 +2705,11 @@ function animate(now) {
   visualPlayer.carryingPet = player.carryingPet;
   visualPlayer.petSleeping = player.petSleeping;
   visualPlayer.sitting = player.sitting;
-  visualPlayer.vehicle = vehicleKind;
+  visualPlayer.vehicle = passengerVehicle || vehicleKind;
+  if (passengerVehicle) { visualPlayer.y = player.y + vehicleSeatHeight(passengerVehicle); visualPlayer.sitting = true; }
   if (vehicleModel) {
     vehicleModel.userData.moveTo(player);
+    if (["car", "ship"].includes(vehicleKind)) Object.assign(visualPlayer, vehicleSeatPose({ ...player, vehicle: vehicleKind }, 0));
     visualPlayer.y =
       player.y + vehicleSeatHeight(vehicleKind);
     visualPlayer.sitting = seatedVehicle(vehicleKind);
@@ -2639,7 +2721,8 @@ function animate(now) {
   visualPlayer.eatingStart = player.eatingStart;
   visualPlayer.eatingProduct = player.eatingProduct;
   visualPlayer.inventory = inventory;
-  world.showDockedShip(vehicleKind !== "ship" && !room?.players.some((p) => p.vehicle === "ship"));
+  world.showDockedShip(vehicleKind !== "ship" && !room?.shipDriver);
+  if (!room) for (const [kind, state] of Object.entries(soloRideStates)) if (ride?.kind !== kind) advanceSharedRide(kind, state, false, dt);
   localAvatar.update(visualPlayer, dt, Date.now());
   localPet?.update(
     visualPlayer,
@@ -2652,16 +2735,10 @@ function animate(now) {
   for (const { actor, model } of soloExtras)
     model.update(actor, dt, Date.now());
   if (!ride && room) {
-    const extraRider = room.players.find((p) => EXTRA_RIDES.includes(p.ride));
+    const extraRider = room.players.find(p => EXTRA_RIDES.includes(p.ride) && !p.sharedRide);
     world.updateExtraRide(extraRider?.ride, extraRider?.rideProgress || 0);
-    const swingRider = room.players.find((p) => p.ride === "swing");
-    const roundRider = room.players.find((p) => p.ride === "carousel");
-    if (swingRider || roundRider)
-      world.updatePlayground(
-        swingRider?.swingAngle || 0,
-        roundRider?.roundAngle || 0,
-      );
   }
+  world.updateSharedRides(room?.rideStates || soloRideStates);
   for (const remote of remoteModels.values()) {
     const { view, pet, target, position } = remote;
     if (remote.vehicleKind !== target.vehicle) {
@@ -2671,17 +2748,21 @@ function animate(now) {
         ? createVehicle(scene, target.vehicle, target.avatar.carColor)
         : null;
     }
-    const blend = EXTRA_RIDES.includes(target.ride) ? 1 : Math.min(1, dt * 17);
+    const blend = (target.sharedRide || target.passengerOf || ["car", "ship"].includes(target.vehicle) || EXTRA_RIDES.includes(target.ride)) ? 1 : Math.min(1, dt * 17);
     position.x += (target.x - position.x) * blend;
     position.z += (target.z - position.z) * blend;
     position.y = target.y;
     position.climbing = target.climbing;
     position.petSleeping = target.petSleeping;
     position.sitting = target.sitting;
-    position.vehicle = target.vehicle;
+    position.vehicle = target.passengerVehicle || target.vehicle;
+    if (target.passengerVehicle) {
+      if (target.passengerOf === clientId && vehicleKind) Object.assign(position, vehicleSeatPose({ ...player, vehicle: vehicleKind }, 1));
+      position.y += vehicleSeatHeight(target.passengerVehicle); position.sitting = true;
+    }
     position.hanging = target.hanging;
     position.dorm = target.dorm;
-    position.yaw = target.yaw;
+    position.yaw = target.passengerOf === clientId && vehicleKind ? player.yaw : target.yaw;
     position.swing = target.swing;
     position.smashSwing = target.smashSwing;
     position.resting = target.resting;
@@ -2697,7 +2778,8 @@ function animate(now) {
       position.y += vehicleSeatHeight(target.vehicle);
       position.sitting = seatedVehicle(target.vehicle);
     }
-    view.update(position, dt, Date.now());
+    const display = ["car", "ship"].includes(target.vehicle) ? { ...position, ...vehicleSeatPose({ ...position, vehicle: target.vehicle }, 0) } : position;
+    view.update(display, dt, Date.now());
     pet?.update(position, dt, !room?.match && !room?.race);
   }
   const match = activeMatch(),

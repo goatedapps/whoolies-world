@@ -9,7 +9,7 @@ export const solidBox = (x, z, width, depth) => ({
 export function actorObstacles(actors, selfId) {
   return actors
     .filter(
-      (p) => p.id !== selfId && Number.isFinite(p.x) && Number.isFinite(p.z),
+      (p) => p.id !== selfId && (!p.passengerOf || p.passengerOf !== selfId) && Number.isFinite(p.x) && Number.isFinite(p.z),
     )
     .map((p) => solidBox(p.x, p.z, 0.82, 0.82));
 }

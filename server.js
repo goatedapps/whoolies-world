@@ -6,10 +6,14 @@ import {
   EXTRA_RIDES,
   ZIP_TOTAL_TIME,
   ridePose,
+  SHARED_RIDE_CAPACITY,
+  sharedRidePose,
+  freeRideSeat,
+  advanceSharedRide,
   playgroundPlatformHeight,
 } from "./public/playground.js";
 import { normalizeCarColor } from "./public/themes.js";
-import { VEHICLE_KINDS } from "./public/controls.js";
+import { VEHICLE_KINDS, vehicleSeatPose } from "./public/controls.js";
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve, extname } from "node:path";
@@ -126,6 +130,8 @@ function broadcast(room) {
     players: roster(room),
     match: room.match,
     race: room.race || null,
+    rideStates: room.rideStates || {},
+    shipDriver: room.shipDriver || null,
   };
   for (const p of room.players.values()) if (p.ws) send(p.ws, data);
 }
@@ -144,6 +150,7 @@ function leave(ws) {
   const room = ws.room;
   if (!room) return;
   room.players.delete(ws.id);
+  if (room.shipDriver === ws.id) room.shipDriver = null;
   ws.room = null;
   if (![...room.players.values()].some((p) => p.ws)) rooms.delete(room.code);
   else {
@@ -294,6 +301,36 @@ wss.on("connection", (ws) => {
       room.race.lanes[player.id] !== undefined &&
       !room.race.withdrawn.includes(player.id) &&
       !room.race.results.some((p) => p.id === player.id);
+    if (m.type === "rideJoin" && !room.match && !player.resting && !racing) {
+      const kind = m.kind;
+      if (!Object.hasOwn(SHARED_RIDE_CAPACITY, kind) || player.passengerOf || player.sharedRide) return;
+      const place = PLAYGROUND[kind];
+      if (Math.hypot(player.x - place.x, player.z - place.z) > 5) return error("Move closer to the ride.");
+      room.rideStates ||= {};
+      const state = room.rideStates[kind] ||= {};
+      const seat = freeRideSeat(kind, [...room.players.values()], player.x, player.z, state);
+      if (seat < 0) return error("All seats on this ride are occupied.");
+      if (room.shipDriver === player.id) room.shipDriver = null;
+      Object.assign(player, sharedRidePose(kind, state, seat), { ride: kind, rideSeat: seat, sharedRide: true, rideForward: false, sitting: true, vehicle: null, passengerOf: null, passengerVehicle: null });
+    }
+    if (m.type === "rideLeave") {
+      player.sharedRide = false; player.ride = null; player.rideForward = false; player.sitting = false;
+    }
+    if (m.type === "shipMount" && !room.match && !player.resting && !racing && !player.passengerOf && !player.sharedRide) {
+      if (room.shipDriver && room.shipDriver !== player.id) return error("The adventure ship is already being driven.");
+      if (Math.hypot(player.x - PLAYGROUND.ship.x, player.z - PLAYGROUND.ship.z) > 5) return error("Move closer to the ship.");
+      room.shipDriver = player.id;
+      player.vehicle = "ship";
+      Object.assign(player, { x: PLAYGROUND.ship.x, z: PLAYGROUND.ship.z, y: 0, yaw: Math.PI / 2 });
+    }
+    if (m.type === "passengerJoin" && !room.match && !player.resting && !racing && !player.vehicle && !player.sharedRide) {
+      const driver = room.players.get(m.driver);
+      if (!driver || !["car", "ship"].includes(driver.vehicle) || driver.id === player.id || Math.hypot(player.x - driver.x, player.z - driver.z) > 5) return error("Move closer to a car or ship.");
+      if ([...room.players.values()].some(p => p.passengerOf === driver.id)) return error("That passenger seat is occupied.");
+      player.passengerOf = driver.id; player.passengerVehicle = driver.vehicle; player.vehicle = null; player.ride = null; player.sharedRide = false; player.sitting = true;
+      Object.assign(player, vehicleSeatPose(driver, 1));
+    }
+    if (m.type === "passengerLeave") { player.passengerOf = null; player.passengerVehicle = null; player.sitting = false; }
     if (m.type === "navigate" && !room.match && !player.resting && !racing) {
       const dorm = DORMS[player.dorm];
       const destinations = {
@@ -454,6 +491,7 @@ wss.on("connection", (ws) => {
       room.match = createMatch(court, { target: 21, gamesToWin: 2 });
       room.match.server = Math.random() < 0.5 ? 0 : 1;
       room.race = null;
+      room.shipDriver = null;
       room.match.id = randomBytes(8).toString("hex");
       room.match.finals = Boolean(m.finals);
       room.match.competition = competition;
@@ -466,6 +504,7 @@ wss.on("connection", (ws) => {
           p.moving = false;
           p.carryingPet = false;
           p.vehicle = null;
+          p.passengerOf = null; p.passengerVehicle = null; p.sharedRide = false; p.ride = null;
           p.eatingUntil = 0;
           if (!p.npc) equipForMatch(p.inventory);
           spawnOnCourt(p, court, i, members.length);
@@ -484,7 +523,8 @@ wss.on("connection", (ws) => {
       }
     }
     if (m.type === "move" && [m.x, m.y, m.z, m.yaw].every(Number.isFinite)) {
-      if (player.resting) return;
+      if (player.resting || player.passengerOf) return;
+      if (player.sharedRide) { player.rideForward = Boolean(m.rideForward); return; }
       const before = {
         x: player.x,
         z: player.z,
@@ -566,7 +606,7 @@ wss.on("connection", (ws) => {
         return;
       }
       const ridePlace =
-        PLAYGROUND[m.ride] ||
+        (!Object.hasOwn(SHARED_RIDE_CAPACITY, m.ride) && PLAYGROUND[m.ride]) ||
         (m.ride === "bench"
           ? COURTSIDE_SEATS.find(
               (seat) => Math.hypot(seat.x - m.x, seat.z - m.z) < 1,
@@ -663,7 +703,8 @@ wss.on("connection", (ws) => {
           return;
         }
       }
-      player.vehicle = room.match
+      if (room.shipDriver === player.id && m.vehicle !== "ship") room.shipDriver = null;
+      player.vehicle = room.match || (m.vehicle === "ship" && room.shipDriver !== player.id)
         ? null
         : VEHICLE_KINDS.includes(m.vehicle)
           ? m.vehicle
@@ -754,8 +795,10 @@ wss.on("connection", (ws) => {
         ),
         withdrawn: [],
       };
+      room.shipDriver = null;
       for (const [id, lane] of Object.entries(room.race.lanes)) {
         const p = room.players.get(id);
+        Object.assign(p, { sharedRide: false, ride: null, sitting: false, vehicle: null, passengerOf: null, passengerVehicle: null });
         Object.assign(
           p,
           kind === "obstacle" ? coursePosition(lane, 0) : lanePosition(lane, 0),
@@ -805,6 +848,20 @@ wss.on("connection", (ws) => {
 });
 setInterval(() => {
   for (const room of rooms.values()) {
+    if (!room.match) {
+      const players = [...room.players.values()];
+      for (const [kind, state] of Object.entries(room.rideStates || {})) {
+        const riders = players.filter(p => p.sharedRide && p.ride === kind);
+        advanceSharedRide(kind, state, riders.some(p => p.rideForward), 0.05);
+        for (const p of riders) Object.assign(p, sharedRidePose(kind, state, p.rideSeat), { sitting: true });
+      }
+      for (const p of players) if (p.passengerOf) {
+        const driver = room.players.get(p.passengerOf);
+        if (driver && ["car", "ship"].includes(driver.vehicle)) {
+          p.passengerVehicle = driver.vehicle; Object.assign(p, vehicleSeatPose(driver, 1));
+        } else { p.passengerOf = null; p.passengerVehicle = null; p.sitting = false; }
+      }
+    }
     for (const p of room.players.values()) {
       if (
         !p.npc &&

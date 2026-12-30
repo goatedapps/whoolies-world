@@ -27,6 +27,7 @@ import {
 } from "./obstacles.js";
 import {
   DORMS,
+  REAR_STADIUM_SEATS,
   VENDING,
   VENDING_PRODUCTS,
   SQUISHY_PRODUCTS,
@@ -1331,52 +1332,56 @@ function buildAdventurePlayground(scene) {
       brace.material = steel;
     }
   }
-  const swing = PLAYGROUND.swing;
-  for (const side of [-1, 1]) {
-    for (const edge of [-1, 1])
+  const swingSeats = {};
+  for (const kind of ["swing", "swingTwo"]) {
+    const swing = PLAYGROUND[kind];
+    for (const side of [-1, 1]) {
+      for (const edge of [-1, 1])
+        tube(
+          [swing.x + side * 2.8, 0.12, swing.z + edge * 2.45],
+          [swing.x + side * 2.8, SWING_PIVOT, swing.z],
+          0.14,
+        );
       tube(
-        [swing.x + side * 2.8, 0.12, swing.z + edge * 2.45],
-        [swing.x + side * 2.8, SWING_PIVOT, swing.z],
-        0.14,
+        [swing.x + side * 2.8, 2.6, swing.z - 1.12],
+        [swing.x + side * 2.8, 2.6, swing.z + 1.12],
+        0.09,
       );
+    }
     tube(
-      [swing.x + side * 2.8, 2.6, swing.z - 1.12],
-      [swing.x + side * 2.8, 2.6, swing.z + 1.12],
-      0.09,
+      [swing.x - 3.1, SWING_PIVOT, swing.z],
+      [swing.x + 3.1, SWING_PIVOT, swing.z],
+      0.17,
     );
-  }
-  tube(
-    [swing.x - 3.1, SWING_PIVOT, swing.z],
-    [swing.x + 3.1, SWING_PIVOT, swing.z],
-    0.17,
-  );
-  const swingSeat = new T.Group();
-  swingSeat.position.set(swing.x, SWING_PIVOT, swing.z);
-  play.add(swingSeat);
-  for (const side of [-1, 1]) {
-    const chain = box(
+    const swingSeat = new T.Group();
+    swingSeats[kind] = swingSeat;
+    swingSeat.position.set(swing.x, SWING_PIVOT, swing.z);
+    play.add(swingSeat);
+    for (const side of [-1, 1]) {
+      const chain = box(
+        swingSeat,
+        side * 0.72,
+        -SWING_LENGTH / 2,
+        0,
+        0.07,
+        SWING_LENGTH,
+        0.07,
+        "#ffffff",
+      );
+      chain.material = steel;
+    }
+    const seat = softBox(
       swingSeat,
-      side * 0.72,
-      -SWING_LENGTH / 2,
       0,
-      0.07,
-      SWING_LENGTH,
-      0.07,
-      "#ffffff",
+      -SWING_LENGTH,
+      0,
+      1.68,
+      0.17,
+      0.85,
+      "#263947",
     );
-    chain.material = steel;
+    seat.material = panelMaterial;
   }
-  const seat = softBox(
-    swingSeat,
-    0,
-    -SWING_LENGTH,
-    0,
-    1.68,
-    0.17,
-    0.85,
-    "#263947",
-  );
-  seat.material = panelMaterial;
   const monkey = PLAYGROUND.monkey;
   for (const side of [-1, 1]) {
     const x = monkey.x + side * 1.35;
@@ -1405,7 +1410,9 @@ function buildAdventurePlayground(scene) {
     const rail = new T.Group();
     rail.rotation.y = (n * Math.PI) / 2;
     roundabout.add(rail);
-    const bar = box(rail, 0, 0.72, 1.9, 1.2, 0.15, 0.16, "#fff");
+    const cushion = softBox(rail, 0, 0.15, 1.9, 1.18, 0.24, 0.86, "#327f93");
+    cushion.material = panelMaterial;
+    const bar = box(rail, 0, 0.72, 1.48, 1.2, 0.15, 0.16, "#fff");
     bar.material = steel;
     for (const side of [-1, 1])
       box(rail, side * 0.52, 0.38, 1.9, 0.14, 0.75, 0.14, "#647984");
@@ -1469,7 +1476,7 @@ function buildAdventurePlayground(scene) {
       shipBody.position.y = -2.55;
       group.add(shipBody);
       hull(shipBody, 3.6, 0.65, 5.5);
-      part(shipBody, 0, 0.15, 0, 2.6, 0.25, 0.9, rubber);
+      for (const z of [-1.25, 1.25]) part(shipBody, 0, 0.15, z, 2.6, 0.25, 0.9, rubber);
     } else if (kind === "ship") {
       group.position.set(p.x, 1.45, p.z);
       hull(group, 6.5, 1.0, 3.6);
@@ -1497,7 +1504,7 @@ function buildAdventurePlayground(scene) {
       group.position.set(p.x, 7, p.z);
     }
   }
-  return { swingSeat, roundabout, extras };
+  return { swingSeats, roundabout, extras };
 }
 export function buildWorld(scene) {
   scene.userData.forest = { trunks: [], leaves: [] };
@@ -1530,14 +1537,11 @@ export function buildWorld(scene) {
   for (const z of [-32, 34]) flat(scene, 0, z, 172, 5, "#c6c9aa", 0.01);
   const cx = COURTS.stadium;
   flat(scene, cx, 0, 68, 138, "#647e82", 0.035);
-  for (const z of [49]) {
-    flat(scene, cx, z, 58, 25, "#91a5a5", 0.065);
-    stripe(scene, cx, z, 58, 0.12, "#d9e3d3");
-    for (const side of [-1, 1]) {
-      box(scene, cx + side * 23, 0.5, z, 7, 1, 1.7, "#315566");
-      box(scene, cx + side * 23, 1.04, z, 7, 0.18, 1.7, "#9bbbbe");
-      box(scene, cx + side * 15, 3.1, z, 0.45, 6.2, 0.45, "#426273");
-    }
+  flat(scene, cx, 53, 65, 28, "#91a5a5", 0.065);
+  for (const p of REAR_STADIUM_SEATS) {
+    softBox(scene, p.x, 0.48, p.z, 1.85, 0.85, 1.5, "#36556b");
+    softBox(scene, p.x, 0.98, p.z, 1.8, 0.22, 1.4, "#4f9da5");
+    softBox(scene, p.x, 1.42, p.z + 0.6, 1.8, 0.8, 0.26, "#638d99");
   }
   court(scene, cx, 0, true);
   const crowd = [],
@@ -1881,7 +1885,7 @@ export function buildWorld(scene) {
       box(scene, x, 0.91, z, 3, 0.14, 1, "#d8c6a1");
     }
   const village = buildIslandVillage(scene);
-  const { swingSeat, roundabout, extras } = buildAdventurePlayground(scene);
+  const { swingSeats, roundabout, extras } = buildAdventurePlayground(scene);
   const cardModels = new Map();
   function updateCards(players) {
     const dropped = players.filter((p) => p.inventory?.droppedCard);
@@ -1923,8 +1927,14 @@ export function buildWorld(scene) {
   return {
     ...village,
     updatePlayground(swingAngle, roundAngle) {
-      swingSeat.rotation.x = swingAngle;
+      swingSeats.swing.rotation.x = swingAngle;
       roundabout.rotation.y = roundAngle;
+    },
+    updateSharedRides(states) {
+      for (const [kind, group] of Object.entries(swingSeats)) group.rotation.x = states[kind]?.angle || 0;
+      roundabout.rotation.y = states.carousel?.angle || 0;
+      extras.seesaw.rotation.z = ridePose("seesaw", states.seesaw?.time || 0).angle;
+      extras.boat.rotation.x = ridePose("boat", states.boat?.time || 0).angle;
     },
     showDockedShip(visible) { extras.ship.visible = visible; },
     updateExtraRide(kind, time) {
@@ -2165,11 +2175,13 @@ export function createVehicle(scene, kind, carColor) {
       body(side * 0.67, 0.93, -2.19, 0.65, 0.21, 0.12, material("#fff2c2"));
       body(side * 0.7, 0.96, 2.15, 0.61, 0.21, 0.12, material("#c84045"));
     }
-    body(0, 0.81, 0.15, 0.88, 0.25, 0.83, grip);
-    body(0, 1.35, 0.56, 0.88, 0.86, 0.22, grip);
-    body(0, 1.23, -0.65, 0.55, 0.15, 0.15, alloy);
+    for (const x of [-0.48, 0.48]) {
+      body(x, 0.81, 0.15, 0.88, 0.25, 0.83, grip);
+      body(x, 1.35, 0.56, 0.88, 0.86, 0.22, grip);
+    }
+    body(-0.48, 1.23, -0.65, 0.55, 0.15, 0.15, alloy);
     const steering = new T.Mesh(new T.TorusGeometry(0.3, 0.06, 10, 24), grip);
-    steering.position.set(0, 1.38, -0.65);
+    steering.position.set(-0.48, 1.38, -0.65);
     steering.rotation.x = -0.45;
     group.add(steering);
     const glass = new T.Mesh(new T.BoxGeometry(2.1, 0.73, 0.08), new T.MeshPhysicalMaterial({ color: "#add7e9", transparent: true, opacity: 0.36, roughness: 0.12 }));
@@ -2184,14 +2196,14 @@ export function createVehicle(scene, kind, carColor) {
     hull.position.y = 1.45;
     group.add(hull);
     body(0, 1.45, 0, 3.6, 0.18, 6.5, timber);
-    body(0, 1.62, 0.2, 1.6, 0.26, 0.9, timber);
+    for (const z of [-0.9, 1.05]) body(0, 1.62, z, 1.6, 0.26, 0.9, timber);
     for (const side of [-1, 1]) {
       body(side * 1.57, 1.9, 0, 0.19, 0.8, 5.3, marine);
       for (const z of [-1.65, 1.65]) wheel(side * 1.2, 0.48, z, 0.48);
     }
-    body(0, 2.0, -0.95, 0.17, 1.1, 0.17, alloy);
+    body(0, 2.0, -1.65, 0.17, 1.1, 0.17, alloy);
     const steering = new T.Mesh(new T.TorusGeometry(0.45, 0.07, 10, 32), timber);
-    steering.position.set(0, 2.38, -0.95);
+    steering.position.set(0, 2.38, -1.65);
     group.add(steering);
     body(0, 2.7, 2.0, 0.18, 2.4, 0.18, timber);
     body(0, 3.65, 2.0, 1.4, 0.85, 0.17, texturedMaterial("ride-coral"));

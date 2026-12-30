@@ -9,6 +9,7 @@ export const PLAYGROUND = {
   ship: { x: -101, z: 101, height: 2.1, label: 'Adventure ship' },
   zipline: { x: -109, z: 95, endX: -54, height: 7, label: 'Zip line' },
   swing: { x: -58, z: 110 },
+  swingTwo: { x: -58, z: 117.5 },
   carousel: { x: -59, z: 129 },
   monkey: { x: -65, z: 119, endZ: 133, height: 4.5 },
   ladder: { x: -73, z: 130.2, height: 6.8, landingZ: 128.3 },
@@ -24,17 +25,20 @@ export const ZIP_TRAVEL_TIME = 3;
 export const ZIP_TOTAL_TIME = ZIP_CLIMB_TIME + ZIP_TRAVEL_TIME;
 export function zipProgress(time) { return Math.max(0, Math.min(1, (time - ZIP_CLIMB_TIME) / ZIP_TRAVEL_TIME)); }
 export const EXTRA_RIDES = ["seesaw", "spring", "springTwo", "boat", "ship", "zipline"];
-export function ridePose(kind, time) {
+export const SHARED_RIDE_CAPACITY = { seesaw: 2, carousel: 4, swing: 1, swingTwo: 1, boat: 2 };
+export function ridePose(kind, time, seat = 0) {
   const p = PLAYGROUND[kind];
   const angle = Math.sin(time * 2.6) * (kind === "boat" ? 0.43 : 0.25);
   const pose = { x: p.x, z: p.z, y: 1.4, yaw: Math.PI, angle, hanging: false };
   if (kind === "seesaw") {
-    pose.x += 2.7 * Math.cos(angle) - 0.27 * Math.sin(angle);
-    pose.y = 1.15 + 2.7 * Math.sin(angle) + 0.27 * Math.cos(angle);
-    pose.yaw = -Math.PI / 2;
+    const offset = seat === 1 ? -2.7 : 2.7;
+    pose.x += offset * Math.cos(angle) - 0.27 * Math.sin(angle);
+    pose.y = 1.15 + offset * Math.sin(angle) + 0.27 * Math.cos(angle);
+    pose.yaw = seat === 1 ? Math.PI / 2 : -Math.PI / 2;
   } else if (kind === "boat") {
-    pose.z -= 2.275 * Math.sin(angle);
-    pose.y = 3.8 - 2.275 * Math.cos(angle);
+    const offset = seat === 1 ? 1.25 : -1.25;
+    pose.z += offset * Math.cos(angle) - 2.275 * Math.sin(angle);
+    pose.y = 3.8 - 2.275 * Math.cos(angle) - offset * Math.sin(angle);
     pose.yaw = 0;
   } else if (kind === "ship") {
     pose.y = 1.75;
@@ -113,12 +117,40 @@ export function slidePosition(kind, progress) {
     distance -= segments[i];
   }
 }
-export function swingPosition(angle) {
-  const swing = PLAYGROUND.swing;
+export function swingPosition(angle, kind = "swing") {
+  const swing = PLAYGROUND[kind];
   return {
     x: swing.x,
     z: swing.z - SWING_LENGTH * Math.sin(angle),
     y: SWING_PIVOT - SWING_LENGTH * Math.cos(angle) + 0.085,
     yaw: Math.PI,
   };
+}
+
+export function sharedRidePose(kind, state, seat = 0) {
+  if (kind === "swing" || kind === "swingTwo") return swingPosition(state.angle || 0, kind);
+  if (kind === "carousel") {
+    const angle = (state.angle || 0) + seat * Math.PI / 2;
+    const p = PLAYGROUND.carousel;
+    return { x: p.x + Math.sin(angle) * 1.9, z: p.z + Math.cos(angle) * 1.9, y: 0.77, yaw: Math.PI - angle };
+  }
+  return ridePose(kind, state.time || 0, seat);
+}
+export function freeRideSeat(kind, players, x, z, state = {}) {
+  const occupied = new Set(players.filter(p => p.ride === kind).map(p => p.rideSeat));
+  const options = Array.from({ length: SHARED_RIDE_CAPACITY[kind] || 0 }, (_, seat) => seat).filter(seat => !occupied.has(seat));
+  return options.sort((a,b) => {
+    const pa = sharedRidePose(kind,state,a), pb = sharedRidePose(kind,state,b);
+    return Math.hypot(pa.x-x,pa.z-z)-Math.hypot(pb.x-x,pb.z-z);
+  })[0] ?? -1;
+}
+export function advanceSharedRide(kind, state, active, dt) {
+  if (kind === "carousel") {
+    if (active) state.angle = ((state.angle || 0) + dt * 2) % (Math.PI * 2);
+  } else if (kind === "swing" || kind === "swingTwo") {
+    state.time = (state.time || 0) + dt * 2.6;
+    state.amplitude = Math.max(0, Math.min(0.76, (state.amplitude || 0) + dt * (active ? 0.65 : -0.18)));
+    state.angle = Math.sin(state.time) * state.amplitude;
+  } else if (active) state.time = (state.time || 0) + dt;
+  return state;
 }

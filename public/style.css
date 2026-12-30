@@ -1862,3 +1862,6 @@ body.welcome-open > :not(#menu):not(script) {
   font-weight: 750;
 }
 .theme-dot { flex: 0 0 20px; height: 20px; border-radius: 50%; border: 1px solid #0002; }
+
+.hud-close { position: absolute; top: 5px; right: 5px; width: 26px; height: 26px; font-size: 20px; z-index: 1; }
+.race-hud > span { padding-right: 24px; }

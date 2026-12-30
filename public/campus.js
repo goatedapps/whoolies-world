@@ -18,12 +18,14 @@ export const VENDING = [
   { x: 87.8, z: 33, yaw: -Math.PI / 2 },
   { x: 0, z: 105.3, yaw: Math.PI },
   { x: -7.5, z: 50, yaw: Math.PI / 2, kind: "squishy" },
+  { x: 24, z: 105.3, yaw: Math.PI, kind: "squishy" },
 ];
 export const clearOfVending = (x, z) =>
   VENDING.every((machine) => Math.hypot(x - machine.x, z - machine.z) > 5.5);
+export const REAR_STADIUM_SEATS = [48, 54, 60].flatMap(z => [-68, -64, -60, -51, -47, -43, -34, -30, -26, -17].map(x => ({ x, z, yaw: 0, height: 1.04 })));
 export const COURTSIDE_SEATS = [31, 55]
   .flatMap((x) => [-21, 21].map((z) => ({ x, z, yaw: 0 })))
-  .concat([-66, -20].flatMap((x) => [49].map((z) => ({ x, z, yaw: 0 }))))
+  .concat(REAR_STADIUM_SEATS)
   .concat(
     [-59, -27].flatMap((x) =>
       [-47, -60].flatMap((z) =>
@@ -109,8 +111,8 @@ for (const machine of VENDING)
     Math.abs(Math.sin(machine.yaw)) > 0.5 ? 2.95 : 1.6,
   );
 for (const side of [-1, 1]) {
-  for (const dz of [-2.45, 2.45])
-    solid(PLAYGROUND.swing.x + side * 2.8, PLAYGROUND.swing.z + dz, 0.38, 0.38);
+  for (const kind of ["swing", "swingTwo"]) for (const dz of [-2.45, 2.45])
+    solid(PLAYGROUND[kind].x + side * 2.8, PLAYGROUND[kind].z + dz, 0.38, 0.38);
   for (const z of [119, 133])
     solid(PLAYGROUND.monkey.x + side * 1.35, z, 0.32, 0.32);
 }
@@ -166,12 +168,10 @@ for (const dorm of DORMS) {
   solid(dorm.x + 6.3, dorm.z - 6.8, 0.9, 0.9);
   solid(dorm.x - 6.3, dorm.z + 6.8, 0.9, 0.9);
 }
+for (const p of REAR_STADIUM_SEATS) solid(p.x, p.z, 1.85, 1.5);
 for (const side of [-1, 1]) {
   solid(-43 + side * 19, 0, 17.4, 43);
-  for (const z of [49]) {
-    solid(-43 + side * 23, z, 7, 1.7);
-    solid(-43 + side * 15, z, 0.45, 0.45);
-  }
+
   for (const z of [-29, 29]) solid(-43 + side * 10, z, 0.45, 0.45);
   for (const z of [-21, 21]) solid(43 + side * 12, z, 3, 1);
   for (let z = -96; z < 141; z += 17)
