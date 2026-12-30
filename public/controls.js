@@ -18,8 +18,18 @@ export function turnToward(current, target, dt, maxSpeed = 4.8) {
 }
 
 export const VEHICLE_KINDS = ["scooter", "skateboard", "bicycle", "motorcycle", "car", "ship"];
-export function vehicleSeatHeight(kind) { return ({ bicycle: 1.58, motorcycle: 1.45, car: 0.92, ship: 1.75, scooter: 0.44, skateboard: 0.35 })[kind] || 0; }
-export function seatedVehicle(kind) { return ["bicycle", "motorcycle", "car", "ship"].includes(kind); }
+export const VEHICLE_SEATS = {
+  scooter: [{ x: 0, z: -0.65, height: 1.26 }, { x: 0, z: 0.85, height: 1.26 }],
+  skateboard: [{ x: 0, z: -0.78, height: 0.87 }, { x: 0, z: 0.88, height: 0.87 }],
+  bicycle: [{ x: 0, z: -0.15, height: 1.58 }, { x: 0, z: 1.15, height: 1.58 }],
+  motorcycle: [{ x: 0, z: -0.25, height: 1.45 }, { x: 0, z: 1.05, height: 1.45 }],
+  car: [{ x: -0.48, z: 0, height: 0.92 }, { x: 0.48, z: 0, height: 0.92 }],
+  ship: [{ x: 0, z: -0.9, height: 1.75 }, { x: 0, z: 1.05, height: 1.75 }],
+};
+export function vehicleSeatHeight(kind, seat = 0) {
+  return VEHICLE_SEATS[kind]?.[seat]?.height || 0;
+}
+export function seatedVehicle(kind) { return VEHICLE_KINDS.includes(kind); }
 export function travelSpeed(running, exhausted, riding = false) {
   if (exhausted) return 4.4;
   if (riding === "motorcycle") return running ? 58 : 35;
@@ -30,9 +40,7 @@ export function travelSpeed(running, exhausted, riding = false) {
 }
 
 export function vehicleSeatPose(driver, seat) {
-  const car = driver.vehicle === "car";
-  const offsetX = car ? (seat === 0 ? -0.48 : 0.48) : 0;
-  const offsetZ = car ? 0 : (seat === 0 ? -0.9 : 1.05);
+  const { x: offsetX, z: offsetZ } = VEHICLE_SEATS[driver.vehicle]?.[seat] || { x: 0, z: 0 };
   const cos = Math.cos(driver.yaw), sin = Math.sin(driver.yaw);
   return { x: driver.x + offsetX * cos - offsetZ * sin, z: driver.z + offsetX * sin + offsetZ * cos, y: driver.y || 0, yaw: driver.yaw };
 }

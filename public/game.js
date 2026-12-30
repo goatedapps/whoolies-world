@@ -1348,7 +1348,7 @@ function forcedRest() {
   notice("Resting in your own dorm.");
 }
 function useEnergy(amount) {
-  if (room || restSession || amount <= 0) return;
+  if (room || restSession || vehicleKind || passengerOf || amount <= 0) return;
   spendEnergy(stamina, amount);
   if (stamina.remaining <= 0 && !exhausted) {
     exhausted = true;
@@ -1545,7 +1545,7 @@ function interact() {
   if (panelOpen()) return;
   if (leavePassenger()) return;
   if (room && !vehicleKind && !ride && !activeMatch()) {
-    const driver = room.players.find(p => p.id !== clientId && ["car", "ship"].includes(p.vehicle) && nearby(p, 4) && !room.players.some(r => r.passengerOf === p.id));
+    const driver = room.players.find(p => p.id !== clientId && VEHICLE_KINDS.includes(p.vehicle) && nearby(p, 4) && !room.players.some(r => r.passengerOf === p.id));
     if (driver) { send("passengerJoin", { driver: driver.id }); return; }
   }
   if (activeMatch()) return doHit();
@@ -2561,7 +2561,7 @@ function updateHud(match) {
     hint = "Challenge Coach Margaret · E";
   if (!activeMatch() && !ride) {
     if (passengerOf) hint = "Passenger · Space or E to exit";
-    else if (room?.players.some(p => p.id !== clientId && ["car", "ship"].includes(p.vehicle) && nearby(p, 4))) hint = "E · Ride as passenger";
+    else if (room?.players.some(p => p.id !== clientId && VEHICLE_KINDS.includes(p.vehicle) && nearby(p, 4))) hint = "E · Ride as passenger";
     else if (
       SLIDES.some(
         (kind) =>
@@ -2722,10 +2722,11 @@ function animate(now) {
   visualPlayer.petSleeping = player.petSleeping;
   visualPlayer.sitting = player.sitting;
   visualPlayer.vehicle = passengerVehicle || vehicleKind;
-  if (passengerVehicle) { visualPlayer.y = player.y + vehicleSeatHeight(passengerVehicle); visualPlayer.sitting = true; }
+  visualPlayer.passenger = Boolean(passengerOf);
+  if (passengerVehicle) { visualPlayer.y = player.y + vehicleSeatHeight(passengerVehicle, 1); visualPlayer.sitting = true; }
   if (vehicleModel) {
     vehicleModel.userData.moveTo(player);
-    if (["car", "ship"].includes(vehicleKind)) Object.assign(visualPlayer, vehicleSeatPose({ ...player, vehicle: vehicleKind }, 0));
+    if (VEHICLE_KINDS.includes(vehicleKind)) Object.assign(visualPlayer, vehicleSeatPose({ ...player, vehicle: vehicleKind }, 0));
     visualPlayer.y =
       player.y + vehicleSeatHeight(vehicleKind);
     visualPlayer.sitting = seatedVehicle(vehicleKind);
@@ -2764,7 +2765,7 @@ function animate(now) {
         ? createVehicle(scene, target.vehicle, target.avatar.carColor)
         : null;
     }
-    const blend = (target.sharedRide || target.passengerOf || ["car", "ship"].includes(target.vehicle) || EXTRA_RIDES.includes(target.ride)) ? 1 : Math.min(1, dt * 17);
+    const blend = (target.sharedRide || target.passengerOf || VEHICLE_KINDS.includes(target.vehicle) || EXTRA_RIDES.includes(target.ride)) ? 1 : Math.min(1, dt * 17);
     position.x += (target.x - position.x) * blend;
     position.z += (target.z - position.z) * blend;
     position.y = target.y;
@@ -2772,9 +2773,10 @@ function animate(now) {
     position.petSleeping = target.petSleeping;
     position.sitting = target.sitting;
     position.vehicle = target.passengerVehicle || target.vehicle;
+    position.passenger = Boolean(target.passengerOf);
     if (target.passengerVehicle) {
       if (target.passengerOf === clientId && vehicleKind) Object.assign(position, vehicleSeatPose({ ...player, vehicle: vehicleKind }, 1));
-      position.y += vehicleSeatHeight(target.passengerVehicle); position.sitting = true;
+      position.y += vehicleSeatHeight(target.passengerVehicle, 1); position.sitting = true;
     }
     position.hanging = target.hanging;
     position.dorm = target.dorm;
@@ -2794,7 +2796,7 @@ function animate(now) {
       position.y += vehicleSeatHeight(target.vehicle);
       position.sitting = seatedVehicle(target.vehicle);
     }
-    const display = ["car", "ship"].includes(target.vehicle) ? { ...position, ...vehicleSeatPose({ ...position, vehicle: target.vehicle }, 0) } : position;
+    const display = VEHICLE_KINDS.includes(target.vehicle) ? { ...position, ...vehicleSeatPose({ ...position, vehicle: target.vehicle }, 0) } : position;
     view.update(display, dt, Date.now());
     pet?.update(position, dt, !room?.match && !room?.race);
   }

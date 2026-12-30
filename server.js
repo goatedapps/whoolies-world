@@ -143,7 +143,7 @@ function settleMatch(room) {
   }
 }
 function drainEnergy(room, player, cost) {
-  if (player.npc || player.resting || cost <= 0) return;
+  if (player.npc || player.resting || player.vehicle || player.passengerOf || cost <= 0) return;
   player.stamina = Math.max(0, player.stamina - cost);
 }
 function leave(ws) {
@@ -325,7 +325,7 @@ wss.on("connection", (ws) => {
     }
     if (m.type === "passengerJoin" && !room.match && !player.resting && !racing && !player.vehicle && !player.sharedRide) {
       const driver = room.players.get(m.driver);
-      if (!driver || !["car", "ship"].includes(driver.vehicle) || driver.id === player.id || Math.hypot(player.x - driver.x, player.z - driver.z) > 5) return error("Move closer to a car or ship.");
+      if (!driver || !VEHICLE_KINDS.includes(driver.vehicle) || driver.id === player.id || Math.hypot(player.x - driver.x, player.z - driver.z) > 5) return error("Move closer to a vehicle with a free passenger seat.");
       if ([...room.players.values()].some(p => p.passengerOf === driver.id)) return error("That passenger seat is occupied.");
       player.passengerOf = driver.id; player.passengerVehicle = driver.vehicle; player.vehicle = null; player.ride = null; player.sharedRide = false; player.sitting = true;
       Object.assign(player, vehicleSeatPose(driver, 1));
@@ -861,7 +861,7 @@ setInterval(() => {
       }
       for (const p of players) if (p.passengerOf) {
         const driver = room.players.get(p.passengerOf);
-        if (driver && ["car", "ship"].includes(driver.vehicle)) {
+        if (driver && VEHICLE_KINDS.includes(driver.vehicle)) {
           p.passengerVehicle = driver.vehicle; Object.assign(p, vehicleSeatPose(driver, 1));
         } else { p.passengerOf = null; p.passengerVehicle = null; p.sitting = false; }
       }

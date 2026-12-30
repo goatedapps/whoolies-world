@@ -6,6 +6,9 @@ import {
   turnToward,
   travelSpeed,
   vehicleSeatPose,
+  vehicleSeatHeight,
+  VEHICLE_KINDS,
+  seatedVehicle,
 } from "../public/controls.js";
 
 const near = (actual, expected) =>
@@ -49,8 +52,10 @@ test("motorcycle and car are quicker than light transport and ship has a strong 
   assert.ok(travelSpeed(true, false, "ship") > travelSpeed(false, false, "ship") * 2);
 });
 
-test("car and ship passenger seats stay separate while turning", () => {
-  for (const vehicle of ["car", "ship"]) {
+test("all vehicle passenger seats stay separate while turning", () => {
+  for (const vehicle of VEHICLE_KINDS) {
+    assert.ok(seatedVehicle(vehicle));
+    assert.ok(vehicleSeatHeight(vehicle, 0) > 0 && vehicleSeatHeight(vehicle, 1) > 0);
     const driver = { x: 10, z: 15, y: 0, yaw: Math.PI / 3, vehicle };
     const front = vehicleSeatPose(driver, 0), rear = vehicleSeatPose(driver, 1);
     assert.ok(Math.hypot(front.x-rear.x,front.z-rear.z) >= 0.95);

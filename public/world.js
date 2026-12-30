@@ -9,6 +9,7 @@ import {
   SWING_LENGTH,
 } from "./playground.js";
 import * as T from "three";
+import { VEHICLE_SEATS } from "./controls.js";
 import { CAR_COLORS, normalizeCarColor } from "./themes.js";
 import { COURTS, HALF_LENGTH, HALF_WIDTH, SINGLES_WIDTH } from "./match.js";
 import {
@@ -2122,48 +2123,63 @@ export function createVehicle(scene, kind, carColor) {
       }
     wheels.push({ group: wheelGroup, radius });
   }
+  function tandemSeats(width, depth, baseHeight) {
+    for (const seat of VEHICLE_SEATS[kind]) {
+      body(seat.x, seat.height - 0.09, seat.z, width, 0.18, depth, grip);
+      if (seat.height - 0.18 > baseHeight)
+        bar([seat.x, baseHeight, seat.z], [seat.x, seat.height - 0.17, seat.z], 0.095, alloy);
+    }
+  }
   if (kind === "skateboard") {
-    body(0, 0.27, 0, 0.76, 0.09, 1.73, wood);
-    body(0, 0.325, 0, 0.71, 0.045, 1.73, grip);
+    body(0, 0.27, 0, 0.87, 0.09, 3.65, wood);
+    body(0, 0.325, 0, 0.82, 0.045, 3.65, grip);
     for (const side of [-1, 1]) {
-      const tail = body(0, 0.38, side * 0.86, 0.7, 0.085, 0.42, wood);
+      const tail = body(0, 0.38, side * 1.83, 0.8, 0.085, 0.42, wood);
       tail.rotation.x = -side * 0.27;
-      const top = body(0, 0.43, side * 0.86, 0.66, 0.035, 0.38, grip);
+      const top = body(0, 0.43, side * 1.83, 0.76, 0.035, 0.38, grip);
       top.rotation.x = -side * 0.27;
-      body(0, 0.235, side * 0.61, 0.38, 0.1, 0.2, alloy);
-      bar([-0.42, 0.14, side * 0.61], [0.42, 0.14, side * 0.61], 0.045, alloy);
-      for (const x of [-0.39, 0.39]) wheel(x, 0.14, side * 0.61, 0.14);
+      body(0, 0.235, side * 1.45, 0.38, 0.1, 0.2, alloy);
+      bar([-0.47, 0.14, side * 1.45], [0.47, 0.14, side * 1.45], 0.045, alloy);
+      for (const x of [-0.44, 0.44]) wheel(x, 0.14, side * 1.45, 0.14);
+    }
+    tandemSeats(0.75, 0.72, 0.35);
+    for (const seat of VEHICLE_SEATS[kind]) {
+      bar([-0.42, seat.height - 0.27, seat.z - 0.22], [0.42, seat.height - 0.27, seat.z - 0.22], 0.045, alloy);
     }
   } else if (kind === "scooter") {
-    body(0, 0.32, 0, 0.58, 0.16, 1.7, frame);
-    body(0, 0.415, 0, 0.52, 0.045, 1.54, grip);
-    wheel(0, 0.29, -0.99, 0.29);
-    wheel(0, 0.29, 0.92, 0.29);
+    body(0, 0.32, 0, 0.72, 0.16, 3.2, frame);
+    body(0, 0.415, 0, 0.66, 0.045, 3.05, grip);
+    wheel(0, 0.29, -1.72, 0.29);
+    wheel(0, 0.29, 1.67, 0.29);
     for (const side of [-1, 1]) {
-      bar([side * 0.13, 0.29, -0.99], [side * 0.09, 0.66, -0.92], 0.055, alloy);
-      bar([side * 0.13, 0.29, 0.92], [side * 0.13, 0.4, 0.63], 0.055, alloy);
+      bar([side * 0.13, 0.29, -1.72], [side * 0.09, 0.66, -1.65], 0.055, alloy);
+      bar([side * 0.13, 0.29, 1.67], [side * 0.13, 0.4, 1.38], 0.055, alloy);
     }
-    bar([0, 0.58, -0.94], [0, 1.9, -0.8], 0.078);
-    bar([-0.47, 1.9, -0.8], [0.47, 1.9, -0.8], 0.045, alloy);
+    bar([0, 0.58, -1.67], [0, 1.96, -1.41], 0.078);
+    bar([-0.47, 1.96, -1.41], [0.47, 1.96, -1.41], 0.045, alloy);
     for (const side of [-1, 1])
-      bar([side * 0.29, 1.9, -0.8], [side * 0.47, 1.9, -0.8], 0.065, grip);
-    body(0, 0.56, 0.91, 0.24, 0.11, 0.22, frame);
-    body(0, 1.54, -0.87, 0.18, 0.14, 0.08, material("#f8e4af"));
+      bar([side * 0.29, 1.96, -1.41], [side * 0.47, 1.96, -1.41], 0.065, grip);
+    body(0, 0.56, 1.62, 0.24, 0.11, 0.22, frame);
+    body(0, 1.54, -1.47, 0.18, 0.14, 0.08, material("#f8e4af"));
+    tandemSeats(0.71, 0.67, 0.44);
+    bar([-0.42, 1.51, 1.30], [0.42, 1.51, 1.30], 0.07, grip);
+    for (const x of [-0.38, 0.38]) bar([x, 0.45, 1.3], [x, 1.51, 1.3], 0.05, alloy);
   } else if (kind === "motorcycle") {
     wheel(0, 0.61, -1.45, 0.61);
-    wheel(0, 0.61, 1.45, 0.61);
-    body(0, 0.82, 0.28, 0.65, 0.66, 1.65, alloy);
-    body(0, 1.2, -0.4, 0.7, 0.56, 1.05, frame);
-    body(0, 1.36, 0.35, 0.55, 0.19, 0.92, grip);
-    body(0, 1.16, 1.05, 0.64, 0.24, 0.7, frame);
+    wheel(0, 0.61, 1.72, 0.61);
+    body(0, 0.82, 0.28, 0.65, 0.66, 1.95, alloy);
+    body(0, 1.2, -0.65, 0.7, 0.56, 0.85, frame);
+    body(0, 1.15, 0.55, 0.65, 0.24, 1.85, frame);
+    tandemSeats(0.62, 0.87, 1.27);
     for (const side of [-1, 1]) {
       bar([side * 0.19, 0.61, -1.45], [side * 0.19, 1.68, -0.95], 0.09, alloy);
-      bar([side * 0.19, 0.61, 1.45], [side * 0.19, 1.12, 0.3], 0.09, alloy);
-      bar([side * 0.4, 0.63, 0.2], [side * 0.4, 0.63, 1.32], 0.08, alloy);
+      bar([side * 0.19, 0.61, 1.72], [side * 0.19, 1.12, 0.3], 0.09, alloy);
+      bar([side * 0.4, 0.63, 0.2], [side * 0.4, 0.63, 1.52], 0.08, alloy);
+      bar([side * 0.20, 1.3, 1.42], [side * 0.39, 1.48, 1.42], 0.06, grip);
     }
     bar([-0.55, 1.75, -0.94], [0.55, 1.75, -0.94], 0.07, grip);
     body(0, 1.51, -1.15, 0.48, 0.38, 0.24, material("#fff3ba"));
-    body(0, 1.14, 1.43, 0.47, 0.18, 0.1, material("#b93f48"));
+    body(0, 1.14, 1.68, 0.47, 0.18, 0.1, material("#b93f48"));
   } else if (kind === "car") {
     for (const x of [-1.12, 1.12])
       for (const z of [-1.65, 1.65]) wheel(x, 0.5, z, 0.5);
@@ -2209,22 +2225,26 @@ export function createVehicle(scene, kind, carColor) {
     body(0, 3.65, 2.0, 1.4, 0.85, 0.17, texturedMaterial("ride-coral"));
   } else {
     wheel(0, 0.57, -1.15, 0.57, true);
-    wheel(0, 0.57, 1.15, 0.57, true);
+    wheel(0, 0.57, 1.85, 0.57, true);
     const crank = [0, 0.62, 0.04],
-      seat = [0, 1.4, 0.28],
+      seat = [0, 1.4, -0.15],
       stem = [0, 1.43, -0.7];
     bar(seat, stem, 0.085);
     bar(stem, crank, 0.085);
     bar(crank, seat, 0.072);
     for (const side of [-1, 1]) {
       bar([side * 0.13, 0.57, -1.15], stem, 0.055, alloy);
-      bar([side * 0.13, 0.57, 1.15], seat, 0.052);
-      bar([side * 0.13, 0.57, 1.15], crank, 0.052);
+      bar([side * 0.13, 0.57, 1.85], seat, 0.052);
+      bar([side * 0.13, 0.57, 1.85], crank, 0.052);
       bar(crank, [side * 0.32, 0.63, 0.04], 0.05, alloy);
       body(side * 0.35, 0.63, 0.04, 0.2, 0.07, 0.31, grip);
     }
-    bar(seat, [0, 1.52, 0.28], 0.064, alloy);
-    body(0, 1.52, 0.25, 0.43, 0.13, 0.68, grip);
+    for (const side of [-1, 1]) {
+      bar([side * 0.13, 0.57, 1.85], [side * 0.13, 1.39, 1.15], 0.07, alloy);
+      bar([side * 0.13, 1.39, 1.15], [side * 0.13, 1.39, -0.15], 0.07);
+      body(side * 0.34, 0.69, 1.0, 0.25, 0.09, 0.42, grip);
+    }
+    tandemSeats(0.55, 0.70, 1.39);
     bar(stem, [0, 1.8, -0.83], 0.055, alloy);
     bar([-0.5, 1.82, -0.83], [0.5, 1.82, -0.83], 0.05, alloy);
     for (const side of [-1, 1])
@@ -2237,7 +2257,7 @@ export function createVehicle(scene, kind, carColor) {
     chainring.position.set(0.12, 0.63, 0.04);
     group.add(chainring);
     body(0, 1.47, -0.85, 0.22, 0.19, 0.18, material("#f8dfa0"));
-    body(0, 1.22, 0.53, 0.26, 0.11, 0.08, material("#c84045"));
+    body(0, 1.22, 1.82, 0.26, 0.11, 0.08, material("#c84045"));
   }
   let lastPosition = null;
   group.userData.moveTo = (position) => {
@@ -2459,9 +2479,9 @@ export function createAvatar(scene, appearance, name, team) {
       } else if (p.vehicle) {
         racket.visible = false;
         arms[0].rotation.x = arms[1].rotation.x =
-          p.vehicle === "scooter" ? 1.4 : p.vehicle === "ship" ? 1.15 : 0.9;
+          p.passenger ? 0.9 : p.vehicle === "scooter" ? 1.4 : p.vehicle === "ship" ? 1.15 : 0.9;
         legs[0].rotation.x = legs[1].rotation.x =
-          p.vehicle === "bicycle" || p.vehicle === "motorcycle" ? 0.55 : p.vehicle === "car" || p.vehicle === "ship" ? Math.PI / 2 : 0;
+          p.vehicle === "bicycle" || p.vehicle === "motorcycle" ? 0.55 : Math.PI / 2;
       } else if (p.sitting) {
         legs[0].rotation.x = legs[1].rotation.x = Math.PI / 2;
         arms[0].rotation.x = arms[1].rotation.x = 0.7;
