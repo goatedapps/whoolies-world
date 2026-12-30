@@ -225,6 +225,7 @@ function checkStaminaDay() {
 }
 function renderWins() {
   const qualified = isQualified(wins);
+  show("finalsToggle", qualified);
   $("winCount").textContent =
     `${Math.min(wins, QUALIFYING_WINS)}/${QUALIFYING_WINS} wins`;
   $("winProgress").value = Math.min(wins, QUALIFYING_WINS);
@@ -399,6 +400,7 @@ const location = () =>
 const panels = [
   "menu",
   "room",
+  "finalsPanel",
   "customize",
   "coach",
   "difficulty",
@@ -1618,7 +1620,7 @@ function answer(question) {
   if (/move|walk|control|wasd|look/.test(q))
     return touchDevice
       ? "Move with the joystick. Drag the game view to look around. Jump and Hit are on the right."
-      : "WASD moves your player, move the mouse to look, Space jumps, Shift toggles running, and E swings your racket.";
+      : "WASD moves your player, move the mouse to look, Space jumps, Shift toggles running, E interacts with objects, and left-click swings your racket.";
   if (/score|win|points|rule/.test(q))
     return "A game is played to 21 points. At 20-all, win by two; at 29-all, the next rally wins. Win two games to win the match.";
   if (/final|qualif/.test(q))
@@ -1678,7 +1680,7 @@ function startSolo(court, selection, finals = false) {
   if (restSession) return notice("Wake up before starting a match.");
   if (court === "stadium" && !isQualified(wins))
     return notice("Win ten coach or friendly matches first.");
-  if (room?.match) return notice("Finish your multiplayer match first.");
+  if (room?.match && room.match.phase !== "finished") return notice("Finish your multiplayer match first.");
   if (room) {
     send("leave");
     room = null;
@@ -1763,9 +1765,26 @@ document
   .querySelectorAll(".difficulty")
   .forEach((b) => (b.onclick = () => startSolo("practice", b.dataset.level)));
 $("competition").onclick = () => startSolo("stadium", "intermediate");
-$("soloFinals").onclick = () => {
-  if (isQualified(wins)) startSolo("stadium", "advanced", true);
-};
+function openFinals() {
+  if (!isQualified(wins)) return notice("Win ten qualifying matches first.");
+  const match = activeMatch();
+  if ((match && match.phase !== "finished") || (race && !race.finished) || restSession)
+    return notice("Finish your current activity first.");
+  if (!room) return startSolo("stadium", "advanced", true);
+  const host = room.host === clientId;
+  const qualified = room.players.every(p => p.npc || isQualified(p.wins));
+  const rested = room.players.every(p => p.npc || !p.resting);
+  $("finalsRoom").disabled = !host || !qualified || !rested;
+  $("finalsRoomInfo").textContent = !host
+    ? "The host can start room finals. You can also leave the room to play solo."
+    : !qualified ? "Everyone needs ten wins for room finals. You can leave the room to play solo."
+      : !rested ? "Wake all players before starting room finals." : "Play together in the stadium or leave the room to play solo.";
+  openPanel("finalsPanel");
+}
+$("soloFinals").onclick = $("finalsToggle").onclick = openFinals;
+$("closeFinals").onclick = closePanels;
+$("finalsSolo").onclick = () => startSolo("stadium", "advanced", true);
+$("finalsRoom").onclick = () => send("start", { competition: true, finals: true });
 $("stopPractice").onclick = () => {
   stopSolo();
   notice("Returned to free roam");
@@ -1914,7 +1933,7 @@ document.addEventListener("keydown", (event) => {
     running = !running;
     $("touchTurbo").classList.toggle("active", running);
   }
-  if (code === "KeyE" && !event.repeat) interact();
+  if (code === "KeyE" && !event.repeat && !activeMatch()) interact();
   if (code === "Enter" && !event.repeat) interact();
   if (code === "KeyV" && !event.repeat) doHit(true);
 });
@@ -2039,6 +2058,7 @@ canvas.addEventListener("pointerdown", (event) => {
     return;
   }
   if (event.pointerType === "mouse" && event.button === 0) {
+    if (!ride && !vehicleKind && !passengerOf && (activeMatch() || inventory.equipped)) doHit();
     try {
       const request = canvas.requestPointerLock?.();
       request?.catch(() => {});
@@ -2472,6 +2492,8 @@ function updateHud(match) {
   checkStaminaDay();
   $("location").textContent = location();
   $("touchTurbo").disabled = exhausted;
+  $("touchHit").textContent = match && match.phase !== "finished" ? "Hit" : "Inter";
+  $("finalsToggle").disabled = Boolean((match && match.phase !== "finished") || (race && !race.finished) || restSession);
   $("mapDot").style.left =
     `${clamp(((player.x - CAMPUS_BOUNDS.minX) / (CAMPUS_BOUNDS.maxX - CAMPUS_BOUNDS.minX)) * 100, 3, 97)}%`;
   $("mapDot").style.top =
@@ -2523,12 +2545,12 @@ function updateHud(match) {
   if (match?.phase === "serve")
     hint =
       match.servingId === player.id
-        ? "Face the net · E to serve"
+        ? (touchDevice ? "Face the net · Tap Hit to serve" : "Face the net · Left-click to serve")
         : match.server === player.team
           ? "Your teammate is serving"
           : "Opponent to serve";
   else if (match?.phase === "rally")
-    hint = "Move to the shuttle and hit it back";
+    hint = touchDevice ? "Move to the shuttle · Tap Hit" : "Move to the shuttle · Left-click to hit";
   else if (nearOwnBed(player.x, player.z, player.dorm))
     hint = "Press E to rest in your bed";
   else if (nearVending(player.x, player.z))
@@ -2570,13 +2592,7 @@ function updateHud(match) {
         : ride.kind === "bench"
           ? "Space to stand"
           : "W to move · Space to exit";
-  $("hint").textContent = hint
-    .replace(/E · Slide/g, "E · Slide")
-    .replace(/Click Serve or left-click/g, "Press E to serve")
-    .replace(
-      /E to interact · Q for transport/g,
-      "E to interact · Q for transport",
-    );
+  $("hint").textContent = hint;
   show(
     "activityExit",
     Boolean(ride || activeMatch() || (race && !race.finished)),

@@ -17,7 +17,8 @@ For friends on other networks, the Node.js server needs to be deployed to a reac
 | Look | Mouse | Drag view | 1/3 |
 | Jump / double jump | Space twice | Jump twice | 0 twice |
 | Run (toggle) | Shift | Run | 7 |
-| Interact / hit | E | Use E | Enter or 5 |
+| Interact | E | Inter | Enter or 5 |
+| Hit / serve | Left click | Hit | Enter or 5 |
 | Transport | Q | Ride | Ride button |
 | Charged smash | V after three hits | Smash | Smash button |
 | Rest in own bed | E | Rest | Rest button |
@@ -31,6 +32,7 @@ Foldable touchscreens and compact layouts are supported, while keypad devices re
 ## Qualification and multiplayer
 
 Win ten full matches against Coach Margaret or in friendly matches against human players to unlock stadium competitions and finals.
+Select Finals on the game screen after earning ten qualifying wins.
 Create a room and share its code to play singles or doubles, with up to two players per team.
 Friendly matches start outside the stadium after a five-second countdown and fill unequal teams with NPCs.
 Qualified rooms can enter stadium competitions and finals.

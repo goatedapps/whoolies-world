@@ -439,7 +439,8 @@ wss.on("connection", (ws) => {
       room.players.get(m.id)?.npc
     )
       room.players.delete(m.id);
-    if (m.type === "start" && room.host === ws.id && !room.match) {
+    if (m.type === "start" && room.host === ws.id && (!room.match || room.match.phase === "finished")) {
+      settleMatch(room);
       const players = roster(room);
       if (players.some((p) => !p.npc && p.resting))
         return error(
@@ -481,11 +482,14 @@ wss.on("connection", (ws) => {
             });
           }
       } else {
-        const counts = [0, 1].map(
-          (team) => players.filter((p) => p.team === team).length,
-        );
-        if (!counts[0] || counts[0] !== counts[1])
-          return error("Choose equal teams.");
+        for (const p of players) if (p.autoNPC) room.players.delete(p.id);
+        const contestants = roster(room);
+        const counts = [0, 1].map(team => contestants.filter(p => p.team === team).length);
+        const size = Math.max(1, ...counts);
+        for (const team of [0, 1]) for (let i = counts[team]; i < size; i++) {
+          const id = "npc-" + randomBytes(3).toString("hex");
+          room.players.set(id, { id, npc: true, autoNPC: true, avatar: safeAvatar({ name: "Finalist " + (i + 1) + " (NPC)", shirt: team === 0 ? 0 : 2 }), wins: 0, team, ready: true, x: 0, y: 0, z: 15, yaw: 0, swing: 0 });
+        }
       }
       const court = competition ? "stadium" : "practice";
       room.match = createMatch(court, { target: 21, gamesToWin: 2 });

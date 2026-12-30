@@ -165,6 +165,15 @@
         </div>
       </div>
     </aside>
+    <aside id="finalsPanel" class="panel" hidden>
+      <div class="menu-head">
+        <h2>Finals</h2>
+        <button id="closeFinals" class="icon" aria-label="Close finals">×</button>
+      </div>
+      <p id="finalsRoomInfo">Choose how to play the finals.</p>
+      <button id="finalsSolo" class="primary full">Play solo finals</button>
+      <button id="finalsRoom" class="secondary full">Play room finals</button>
+    </aside>
     <aside id="room" class="panel room-panel" hidden>
       <div class="menu-head">
         <span class="chip">Multiplayer room</span
@@ -334,6 +343,7 @@
     <div class="quick-actions">
       <button id="coachToggle" class="quiet">💬 Coach Kai</button
       ><button id="practiceToggle" class="quiet">🏸 Practice</button
+      ><button id="finalsToggle" class="quiet" hidden>🏆 Finals</button
       ><button id="raceToggle" class="quiet">⏱ Track race</button
       ><button id="serveAction" class="quiet" hidden>Serve</button
       ><button id="obstacleToggle" class="quiet">🏁 Obstacles</button
