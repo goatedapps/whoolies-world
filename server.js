@@ -13,7 +13,7 @@ import {
   playgroundPlatformHeight,
 } from "./public/playground.js";
 import { normalizeCarColor } from "./public/themes.js";
-import { VEHICLE_KINDS, vehicleSeatPose } from "./public/controls.js";
+import { VEHICLE_KINDS, vehicleSeatPose, skateboardTrickPose } from "./public/controls.js";
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve, extname } from "node:path";
@@ -750,7 +750,8 @@ wss.on("connection", (ws) => {
             sign === 1 ? HALF_LENGTH + 1.4 : -0.8,
           )
         : campus.z;
-      player.y = clamp(m.y, 0, 4);
+      player.skateTrick = player.vehicle === "skateboard" && Number.isFinite(m.skateTrick) && m.skateTrick >= 0 && m.skateTrick < 1 ? m.skateTrick : null;
+      player.y = player.vehicle === "skateboard" ? skateboardTrickPose(player.skateTrick).lift : clamp(m.y, 0, 4);
       player.yaw = m.yaw;
       drainEnergy(
         room,

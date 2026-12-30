@@ -6,6 +6,7 @@ import {
   turnToward,
   travelSpeed,
   vehicleSeatPose,
+  skateboardTrickPose,
   vehicleSeatHeight,
   VEHICLE_KINDS,
   seatedVehicle,
@@ -61,4 +62,16 @@ test("all vehicle passenger seats stay separate while turning", () => {
     assert.ok(Math.hypot(front.x-rear.x,front.z-rear.z) >= 0.95);
     assert.equal(front.yaw, rear.yaw);
   }
+});
+
+test("skateboard ollie lifts and tilts the deck, keeping both seat positions connected", () => {
+  assert.deepEqual(skateboardTrickPose(null), {lift: 0, pitch: 0});
+  assert.deepEqual(skateboardTrickPose(1), {lift: 0, pitch: 0});
+  const pose = skateboardTrickPose(0.25);
+  assert.ok(pose.lift > 1 && pose.pitch > 0);
+  assert.ok(skateboardTrickPose(0.75).pitch < 0);
+  const driver = {vehicle: "skateboard", x: 3, z: 4, y: pose.lift, yaw: 0, skateTrick: 0.25};
+  const front = vehicleSeatPose(driver, 0), rear = vehicleSeatPose(driver, 1);
+  assert.ok(front.y > rear.y);
+  assert.ok(front.z < rear.z);
 });

@@ -39,8 +39,20 @@ export function travelSpeed(running, exhausted, riding = false) {
   return running ? 23 : 7.2;
 }
 
+export const SKATE_TRICK_DURATION = 0.85;
+export function skateboardTrickPose(progress) {
+  if (!Number.isFinite(progress) || progress <= 0 || progress >= 1)
+    return { lift: 0, pitch: 0 };
+  return {
+    lift: 1.45 * Math.sin(Math.PI * progress),
+    pitch: 0.32 * Math.sin(Math.PI * 2 * progress),
+  };
+}
 export function vehicleSeatPose(driver, seat) {
-  const { x: offsetX, z: offsetZ } = VEHICLE_SEATS[driver.vehicle]?.[seat] || { x: 0, z: 0 };
+  const { x: offsetX, z: offsetZ, height } = VEHICLE_SEATS[driver.vehicle]?.[seat] || { x: 0, z: 0, height: 0 };
+  const pitch = driver.vehicle === "skateboard" ? skateboardTrickPose(driver.skateTrick).pitch : 0;
+  const depth = offsetZ * Math.cos(pitch) + height * Math.sin(pitch);
+  const lift = height * (Math.cos(pitch) - 1) - offsetZ * Math.sin(pitch);
   const cos = Math.cos(driver.yaw), sin = Math.sin(driver.yaw);
-  return { x: driver.x + offsetX * cos - offsetZ * sin, z: driver.z + offsetX * sin + offsetZ * cos, y: driver.y || 0, yaw: driver.yaw };
+  return { x: driver.x + offsetX * cos - depth * sin, z: driver.z + offsetX * sin + depth * cos, y: (driver.y || 0) + lift, yaw: driver.yaw };
 }

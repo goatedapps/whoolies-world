@@ -9,7 +9,7 @@ import {
   SWING_LENGTH,
 } from "./playground.js";
 import * as T from "three";
-import { VEHICLE_SEATS } from "./controls.js";
+import { VEHICLE_SEATS, skateboardTrickPose } from "./controls.js";
 import { CAR_COLORS, normalizeCarColor } from "./themes.js";
 import { COURTS, HALF_LENGTH, HALF_WIDTH, SINGLES_WIDTH } from "./match.js";
 import {
@@ -2269,7 +2269,7 @@ export function createVehicle(scene, kind, carColor) {
         wheel.group.rotation.x -= distance / wheel.radius;
     lastPosition = { x: position.x, z: position.z };
     group.position.set(position.x, position.y, position.z);
-    group.rotation.y = -position.yaw;
+    group.rotation.set(kind === "skateboard" ? skateboardTrickPose(position.skateTrick).pitch : 0, -position.yaw, 0, "YXZ");
   };
   return group;
 }

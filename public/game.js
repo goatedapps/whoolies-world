@@ -23,6 +23,8 @@ import {
   travelSpeed,
   vehicleSeatHeight,
   vehicleSeatPose,
+  skateboardTrickPose,
+  SKATE_TRICK_DURATION,
   seatedVehicle,
   VEHICLE_KINDS,
 } from "./controls.js";
@@ -1035,6 +1037,7 @@ function leavePassenger() {
 }
 function mountVehicle(kind) {
   if (vehicleKind === kind) return;
+  if (vehicleKind === "skateboard") { player.skateTrick = null; player.y = 0; verticalSpeed = 0; }
   if (vehicleModel) scene.remove(vehicleModel);
   vehicleKind = kind;
   vehicleModel = kind ? createVehicle(scene, kind, appearance.carColor) : null;
@@ -1048,19 +1051,23 @@ function vehicleMenu() {
   if (
     activeMatch() ||
     restSession ||
-    ride || passengerOf ||
+    ride ||
     (race && !race.finished) ||
     player.onPlatform
   )
     return notice("Choose transport while exploring.");
+  for (const kind of VEHICLE_KINDS.filter(kind => kind !== "ship"))
+    $("mount-" + kind).disabled = Boolean(passengerOf);
   openPanel("vehiclePanel");
 }
 for (const kind of VEHICLE_KINDS.filter((kind) => kind !== "ship"))
   $("mount-" + kind).onclick = () => {
+    if (passengerOf) return;
     mountVehicle(kind);
     closePanels();
   };
 $("dismountVehicle").onclick = () => {
+  leavePassenger();
   mountVehicle(null);
   closePanels();
 };
@@ -1543,6 +1550,7 @@ function squeezeSelected() {
 }
 function interact() {
   if (panelOpen()) return;
+  if (passengerVehicle === "skateboard") return notice("Use Q or Ride to dismount.");
   if (leavePassenger()) return;
   if (room && !vehicleKind && !ride && !activeMatch()) {
     const driver = room.players.find(p => p.id !== clientId && VEHICLE_KINDS.includes(p.vehicle) && nearby(p, 4) && !room.players.some(r => r.passengerOf === p.id));
@@ -1791,7 +1799,15 @@ $("stopPractice").onclick = () => {
 };
 
 function doJump() {
+  if (passengerVehicle === "skateboard") return notice("Use Q or Ride to dismount.");
   if (leavePassenger()) return;
+  if (vehicleKind === "skateboard") {
+    if (panelOpen() || player.skateTrick != null) return;
+    player.skateTrick = 0;
+    verticalSpeed = 0;
+    notice("Ollie! Q to dismount.");
+    return;
+  }
   if (ride) {
     exitRide();
     return;
@@ -2404,8 +2420,15 @@ function movement(dt) {
     return;
   }
   if (match) player.yaw = turnToward(player.yaw, courtYaw, dt, 8);
-  verticalSpeed -= 18 * dt;
-  player.y = Math.max(0, player.y + verticalSpeed * dt);
+  if (vehicleKind === "skateboard" && player.skateTrick != null) {
+    player.skateTrick += dt / SKATE_TRICK_DURATION;
+    if (player.skateTrick >= 1) player.skateTrick = null;
+    player.y = skateboardTrickPose(player.skateTrick).lift;
+    verticalSpeed = 0;
+  } else {
+    verticalSpeed -= 18 * dt;
+    player.y = Math.max(0, player.y + verticalSpeed * dt);
+  }
   if (player.y === 0) {
     verticalSpeed = 0;
     jumpsUsed = 0;
@@ -2560,7 +2583,9 @@ function updateHud(match) {
   else if (Math.hypot(player.x - coachMorgan.x, player.z - coachMorgan.z) < 7)
     hint = "Challenge Coach Margaret · E";
   if (!activeMatch() && !ride) {
-    if (passengerOf) hint = "Passenger · Space or E to exit";
+    if (passengerVehicle === "skateboard") hint = "Skateboard passenger · Q or Ride to dismount";
+    else if (vehicleKind === "skateboard") hint = "Space / Jump · Ollie · Q or Ride to dismount";
+    else if (passengerOf) hint = "Passenger · Space or E to exit";
     else if (room?.players.some(p => p.id !== clientId && VEHICLE_KINDS.includes(p.vehicle) && nearby(p, 4))) hint = "E · Ride as passenger";
     else if (
       SLIDES.some(
@@ -2692,6 +2717,7 @@ function animate(now) {
       rideForward: keys.has("KeyW") || keys.has("ArrowUp") || joystick.z < -0.1,
       ride: ride?.kind,
       vehicle: vehicleKind,
+      skateTrick: player.skateTrick,
       swingAngle,
       roundAngle,
     });
@@ -2728,7 +2754,7 @@ function animate(now) {
     vehicleModel.userData.moveTo(player);
     if (VEHICLE_KINDS.includes(vehicleKind)) Object.assign(visualPlayer, vehicleSeatPose({ ...player, vehicle: vehicleKind }, 0));
     visualPlayer.y =
-      player.y + vehicleSeatHeight(vehicleKind);
+      visualPlayer.y + vehicleSeatHeight(vehicleKind);
     visualPlayer.sitting = seatedVehicle(vehicleKind);
   }
   visualPlayer.hanging = player.hanging;
@@ -2773,6 +2799,7 @@ function animate(now) {
     position.petSleeping = target.petSleeping;
     position.sitting = target.sitting;
     position.vehicle = target.passengerVehicle || target.vehicle;
+    position.skateTrick = target.skateTrick;
     position.passenger = Boolean(target.passengerOf);
     if (target.passengerVehicle) {
       if (target.passengerOf === clientId && vehicleKind) Object.assign(position, vehicleSeatPose({ ...player, vehicle: vehicleKind }, 1));
