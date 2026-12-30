@@ -78,6 +78,8 @@ import {
   hasCard,
   freeSlot,
   buyItem,
+  vendingPrice,
+  refreshAllowance,
   takeFood,
   discardSquishy,
   selectSlot,
@@ -159,6 +161,8 @@ function renderInventory() {
   const signature = JSON.stringify(inventory);
   if (signature === renderedInventory) return;
   renderedInventory = signature;
+  $("walletBalance").textContent = `$${inventory.balance}`;
+  $("vendingBalance").textContent = `Balance $${inventory.balance} · $100 daily allowance`;
   const bar = $("hotbar");
   bar.replaceChildren();
   for (const [index, item] of inventory.slots.entries()) {
@@ -260,7 +264,7 @@ function credit(match, team) {
 }
 renderWins();
 renderStamina();
-renderInventory();
+saveInventory();
 $("playerName").value = appearance.name;
 
 let renderer;
@@ -461,6 +465,7 @@ function connect() {
   });
   socket.addEventListener("close", () => {
     connected = false;
+    pendingPurchase = null;
     if (room) {
       room = null;
       passengerOf = null; passengerVehicle = null; shipPending = false;
@@ -479,6 +484,7 @@ function connect() {
     if (data.type === "hello") clientId = data.id;
     if (data.type === "error") { shipPending = false; notice(data.message); }
     if (data.type === "left") {
+      pendingPurchase = null;
       room = null;
       passengerOf = null; passengerVehicle = null; shipPending = false;
       if (ride?.shared) ride = null;
@@ -488,6 +494,17 @@ function connect() {
       clearRemote();
       closePanels();
       notice("Left the room");
+    }
+    if (data.type === "purchaseResult" && pendingPurchase) {
+      const purchase = pendingPurchase;
+      pendingPurchase = null;
+      if (data.inventory) {
+        inventory = normalizeInventory(data.inventory);
+        player.inventory = inventory;
+        saveInventory();
+      }
+      if (data.problem) notice(data.problem);
+      else dispensePurchase(purchase.machineIndex, purchase.index, data.slot);
     }
     if (data.type === "state") {
       const newRoom = !room || room.code !== data.code;
@@ -1414,6 +1431,7 @@ function updateRest(now) {
   if (now >= restSession.until) wakeUp(true);
 }
 let vendingBusy = false,
+  pendingPurchase = null,
   lastVendingNear = -1;
 function openVending() {
   if (activeMatch() || (race && !race.finished) || restSession)
@@ -1423,28 +1441,39 @@ function openVending() {
   const machine = VENDING[vendingIndex(player.x, player.z)];
   const catalog = vendingProducts(machine);
   $("vendingTitle").textContent = machine.kind === "squishy" ? "Squishy vending machine" : "Vending machine";
-  $("vendingDescription").textContent = machine.kind === "squishy" ? "Choose a toy with your credit card. Select its slot and press E to squeeze it." : "Choose a number on the keypad. Every item restores 40% energy.";
+  $("vendingDescription").textContent = machine.kind === "squishy" ? "Squishies cost $7 each. Select its slot and press E to squeeze it." : "Snacks and drinks cost $10 each. Every item restores 40% energy.";
   renderVendingCatalog(machine);
   $("vendingDisplay").textContent = "Select 1–" + catalog.length;
   $("vendingTray").textContent = "Pick up";
   openPanel("vending");
 }
 function useVending(index) {
-  const machine = VENDING[vendingIndex(player.x, player.z)];
+  const machineIndex = vendingIndex(player.x, player.z);
+  const machine = VENDING[machineIndex];
   const product = vendingProducts(machine)[index];
-  if (vendingBusy || !product || !machine) return;
+  if (vendingBusy || pendingPurchase || !product || !machine) return;
   if (!nearVending(player.x, player.z) || activeMatch() || restSession) return;
   if (!hasCard(inventory))
     return notice("Pick up your credit card before buying anything.");
+  if (room) {
+    if (!connected || socket.readyState !== WebSocket.OPEN) return notice("Multiplayer server is connecting. Try again shortly.");
+    pendingPurchase = { machineIndex, index };
+    send("buy", { product: index });
+    return;
+  }
   const storedSlot = freeSlot(inventory);
   const problem = buyItem(inventory, index, machine.kind);
-  if (problem) return notice(problem);
   saveInventory();
-  if (room) send("buy", { product: index });
+  if (problem) return notice(problem);
+  dispensePurchase(machineIndex, index, storedSlot);
+}
+function dispensePurchase(machineIndex, index, storedSlot) {
+  const machine = VENDING[machineIndex];
+  const product = vendingProducts(machine)[index];
   vendingBusy = true;
   $("vendingDisplay").textContent = `${index + 1} · ${product.name}`;
   $("vendingTray").textContent = "Dispensing…";
-  world.dispense(vendingIndex(player.x, player.z), index);
+  world.dispense(machineIndex, index);
   gameAudio.vending();
   setTimeout(() => {
     vendingBusy = false;
@@ -1454,7 +1483,7 @@ function useVending(index) {
     img.alt = product.name;
     $("vendingTray").append(img, document.createTextNode("Collected!"));
     $("vendingDisplay").textContent = `Stored in slot ${storedSlot + 1}`;
-    notice(`${product.name} stored in your inventory.`);
+    notice(`${product.name} stored in your inventory for $${vendingPrice(machine.kind)}.`);
   }, DISPENSE_DELAY_MS);
 }
 $("vendingToggle").onclick = openVending;
@@ -1527,13 +1556,13 @@ function renderVendingCatalog(machine) {
   image.src = vendingProductImage(product, machine.kind);
   image.alt = product.name;
   const label = document.createElement("span");
-  label.textContent = `${i + 1} · ${product.name}`;
+  label.textContent = `${i + 1} · ${product.name} · $${vendingPrice(machine.kind)}`;
   card.append(image, label);
   $("vendingGrid").append(card);
   const key = document.createElement("button");
   key.className = "vending-key";
   key.textContent = i + 1;
-  key.setAttribute("aria-label", `Dispense ${product.name}`);
+  key.setAttribute("aria-label", `Buy ${product.name} for $${vendingPrice(machine.kind)}`);
   key.onclick = () => useVending(i);
   $("vendingKeypad").append(key);
   }
@@ -2516,6 +2545,7 @@ function updateCamera(dt) {
 }
 function updateHud(match) {
   checkStaminaDay();
+  if (!room && refreshAllowance(inventory)) saveInventory();
   $("location").textContent = location();
   $("touchTurbo").disabled = exhausted;
   $("touchHit").textContent = match && match.phase !== "finished" ? "Hit" : vehicleKind === "skateboard" ? "Flip" : "Inter";

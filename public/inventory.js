@@ -1,15 +1,19 @@
 import { VENDING_PRODUCTS, SQUISHY_PRODUCTS } from "./campus.js";
 
 export const SLOT_COUNT = 5;
+export const DAILY_ALLOWANCE = 100;
+export function vendingPrice(kind = "food") { return kind === "squishy" ? 7 : 10; }
+export function allowanceDay(now = Date.now()) { return Math.floor(now / 86400000); }
+export function refreshAllowance(inventory, day = allowanceDay()) {
+  if (inventory.allowanceDay >= day) return false;
+  inventory.balance = Math.min(Number.MAX_SAFE_INTEGER, inventory.balance + (day - inventory.allowanceDay) * DAILY_ALLOWANCE);
+  inventory.allowanceDay = day;
+  return true;
+}
 const racket = { kind: "racket" };
-export function normalizeInventory(data) {
-  if (!data || !Array.isArray(data.slots))
-    return {
-      slots: [racket, { kind: "card" }, null, null, null],
-      selected: 0,
-      equipped: true,
-      droppedCard: null,
-    };
+export function normalizeInventory(data, day = allowanceDay()) {
+  if (!Array.isArray(data?.slots)) data = { slots: [racket, { kind: "card" }], equipped: true };
+  const savedWallet = Number.isSafeInteger(data.balance) && data.balance >= 0 && Number.isSafeInteger(data.allowanceDay) && data.allowanceDay >= 0;
   const inventory = {
     slots: [racket, null, null, null, null],
     selected: Number.isInteger(data.selected)
@@ -17,7 +21,10 @@ export function normalizeInventory(data) {
       : 0,
     equipped: Boolean(data.equipped),
     droppedCard: null,
+    balance: savedWallet ? data.balance : DAILY_ALLOWANCE,
+    allowanceDay: savedWallet ? data.allowanceDay : day,
   };
+  refreshAllowance(inventory, day);
   let card = false;
   for (let i = 1; i < SLOT_COUNT; i++) {
     const item = data.slots[i];
@@ -48,13 +55,17 @@ export const hasCard = (inventory) =>
   inventory.slots.some((item) => item?.kind === "card");
 export const freeSlot = (inventory) =>
   inventory.slots.findIndex((item, i) => i > 0 && !item);
-export function buyItem(inventory, product, kind = "food") {
+export function buyItem(inventory, product, kind = "food", day = allowanceDay()) {
+  refreshAllowance(inventory, day);
   const catalog = kind === "squishy" ? SQUISHY_PRODUCTS : VENDING_PRODUCTS;
   if (!Number.isInteger(product) || !catalog[product])
     return "Choose a valid product.";
   if (!hasCard(inventory)) return "You need your credit card to purchase items.";
   const slot = freeSlot(inventory);
   if (slot < 0) return "Your five inventory slots are full.";
+  const price = vendingPrice(kind);
+  if (inventory.balance < price) return `You need $${price} to buy this item.`;
+  inventory.balance -= price;
   inventory.slots[slot] = { kind: kind === "squishy" ? "squishy" : "food", product };
   return null;
 }

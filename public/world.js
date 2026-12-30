@@ -10,6 +10,7 @@ import {
 } from "./playground.js";
 import * as T from "three";
 import { VEHICLE_SEATS, skateboardTrickPose } from "./controls.js";
+import { vendingPrice } from "./inventory.js";
 import { VEHICLE_COLORS, normalizeVehicleColor } from "./themes.js";
 import { COURTS, HALF_LENGTH, HALF_WIDTH, SINGLES_WIDTH } from "./match.js";
 import {
@@ -476,7 +477,7 @@ function vendingMachine(parent, machine) {
       );
       packageMesh.position.set(px, y, front + 0.055);
       scene.add(packageMesh);
-      sign(scene, `${number + 1}`, px, y - 0.36, front + 0.12, 0.28, 0.15);
+      sign(scene, `${number + 1} · $${vendingPrice(machine.kind)}`, px, y - 0.36, front + 0.12, 0.60, 0.15);
     }
   }
   const glass = new T.Mesh(

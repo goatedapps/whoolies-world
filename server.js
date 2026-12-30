@@ -31,6 +31,8 @@ import { PET_BREEDS, PET_COLORS } from "./public/pets.js";
 import {
   normalizeInventory,
   buyItem,
+  freeSlot,
+  refreshAllowance,
   takeFood,
   discardSquishy,
   selectSlot,
@@ -342,12 +344,15 @@ wss.on("connection", (ws) => {
       if (destinations[m.area])
         Object.assign(player, destinations[m.area], { y: 0 });
     }
-    if (m.type === "buy" && !room.match && !player.resting && !racing) {
+    if (m.type === "buy") {
+      if (room.match || player.resting || racing)
+        return send(ws, { type: "purchaseResult", problem: "Finish your current activity first." });
       if (!nearVending(player.x, player.z))
-        return error("Move closer to a vending machine first.");
+        return send(ws, { type: "purchaseResult", problem: "Move closer to a vending machine first." });
       const machine = VENDING[vendingIndex(player.x, player.z)];
+      const slot = freeSlot(player.inventory);
       const problem = buyItem(player.inventory, m.product, machine?.kind);
-      if (problem) return error(problem);
+      send(ws, { type: "purchaseResult", problem, slot, inventory: player.inventory });
     }
     if (m.type === "consume" && !room.match && !player.resting && !racing) {
       if (player.eatingUntil > Date.now())
@@ -869,6 +874,7 @@ setInterval(() => {
       }
     }
     for (const p of room.players.values()) {
+      if (!p.npc) refreshAllowance(p.inventory);
       if (
         !p.npc &&
         !p.resting &&

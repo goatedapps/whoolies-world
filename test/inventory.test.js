@@ -10,6 +10,8 @@ import {
   hasCard,
   selectSlot,
   equipForMatch,
+  refreshAllowance,
+  vendingPrice,
 } from "../public/inventory.js";
 import {
   beginConsumption,
@@ -71,4 +73,36 @@ test("squishies are reusable, survive serialization and can free an inventory sl
   assert.equal(buyItem(bag, 8, "squishy"), "Choose a valid product.");
   dropCard(bag, 0, 0);
   assert.match(buyItem(bag, 0, "squishy"), /credit card/);
+});
+
+test("daily allowance accumulates once per UTC day and persists through rejoining", () => {
+  const bag = normalizeInventory(null, 20000);
+  assert.equal(bag.balance, 100);
+  assert.equal(buyItem(bag, 0, "food", 20000), null);
+  assert.equal(buyItem(bag, 0, "squishy", 20000), null);
+  assert.equal(bag.balance, 83);
+  const restored = normalizeInventory(JSON.parse(JSON.stringify(bag)), 20000);
+  assert.equal(restored.balance, 83);
+  assert.equal(refreshAllowance(restored, 20001), true);
+  assert.equal(restored.balance, 183);
+  assert.equal(refreshAllowance(restored, 20001), false);
+  assert.equal(refreshAllowance(restored, 19999), false);
+  assert.equal(normalizeInventory(restored, 20003).balance, 383);
+});
+
+test("vending purchases charge only successful transactions and reject insufficient funds", () => {
+  const bag = normalizeInventory();
+  assert.equal(vendingPrice("food"), 10);
+  assert.equal(vendingPrice("squishy"), 7);
+  for (let i = 0; i < 9; i++) {
+    assert.equal(buyItem(bag, 0), null);
+    takeFood(bag, 2);
+  }
+  assert.equal(bag.balance, 10);
+  assert.equal(buyItem(bag, 0, "squishy"), null);
+  assert.equal(bag.balance, 3);
+  assert.match(buyItem(bag, 0), /\$10/);
+  assert.match(buyItem(bag, 1, "squishy"), /\$7/);
+  assert.equal(bag.balance, 3);
+  assert.equal(bag.slots[3], null);
 });

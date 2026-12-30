@@ -8,5 +8,6 @@
 - Preserve the agreed keyboard, pointer, and touchscreen controls.
 - `public/campus.js` defines island boundaries, gate access, dedicated dorms, vending locations, seating coordinates, shared collisions, and energy recovery; `public/playground.js` defines shared slide, climbing and ride poses; keep rendered equipment and collision boundaries aligned with that shared layout; `public/race.js` and `public/obstacles.js` define fixed competition lanes.
 - `public/audio.js` plays generated music and deduplicated match audio events, including racket hits and rally feedback.
-- `public/inventory.js` owns the five-slot inventory, permanent racket, credit-card purchase requirement and pickup/drop rules; `public/collision.js` shares solid-object collision between client and server.
+- `public/inventory.js` owns the five-slot inventory, permanent racket, daily allowance, vending prices, credit-card purchase requirement and pickup/drop rules; multiplayer purchases are confirmed by the server before dispensing.
+- `public/collision.js` shares solid-object collision between client and server.
 - GitHub Pages builds static assets using `npm run build:pages`, while Render runs the WebSocket server; keep browser asset paths relative and the multiplayer endpoint configurable.
