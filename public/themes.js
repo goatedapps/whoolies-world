@@ -7,7 +7,7 @@ export const MENU_THEMES = {
   cream: { label: "Butter yellow", color: "#f9e4b3", shift: 85 },
 };
 
-export const CAR_COLORS = {
+export const VEHICLE_COLORS = {
   teal: { label: "Teal", color: "#2c9caa" },
   pink: { label: "Rose pink", color: "#e681ad" },
   blue: { label: "Sky blue", color: "#5e9ddd" },
@@ -22,5 +22,5 @@ export const CAR_COLORS = {
 export const normalizeMenuTheme = (value) =>
   typeof value === "string" && Object.hasOwn(MENU_THEMES, value) ? value : "pink";
 
-export const normalizeCarColor = (value) =>
-  typeof value === "string" && Object.hasOwn(CAR_COLORS, value) ? value : "teal";
+export const normalizeVehicleColor = (value) =>
+  typeof value === "string" && Object.hasOwn(VEHICLE_COLORS, value) ? value : "teal";

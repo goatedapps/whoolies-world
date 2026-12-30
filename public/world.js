@@ -10,7 +10,7 @@ import {
 } from "./playground.js";
 import * as T from "three";
 import { VEHICLE_SEATS, skateboardTrickPose } from "./controls.js";
-import { CAR_COLORS, normalizeCarColor } from "./themes.js";
+import { VEHICLE_COLORS, normalizeVehicleColor } from "./themes.js";
 import { COURTS, HALF_LENGTH, HALF_WIDTH, SINGLES_WIDTH } from "./match.js";
 import {
   inParkourArea,
@@ -2036,16 +2036,11 @@ export function buildWorld(scene) {
   };
 }
 
-export function createVehicle(scene, kind, carColor) {
+export function createVehicle(scene, kind, vehicleColor) {
   const group = new T.Group();
   scene.add(group);
   const frame = new T.MeshStandardMaterial({
-    color: kind === "car" ? CAR_COLORS[normalizeCarColor(carColor)].color : "#ffffff",
-    map: kind === "car" ? null : bitmap(
-      kind === "bicycle"
-        ? "./textures/bike-enamel.jpg"
-        : "./textures/scooter-finish.jpg",
-    ),
+    color: VEHICLE_COLORS[normalizeVehicleColor(vehicleColor)].color,
     metalness: 0.45,
     roughness: 0.34,
   });
@@ -2131,12 +2126,13 @@ export function createVehicle(scene, kind, carColor) {
     }
   }
   if (kind === "skateboard") {
-    body(0, 0.27, 0, 0.87, 0.09, 3.65, wood);
-    body(0, 0.325, 0, 0.82, 0.045, 3.65, grip);
+    body(0, 0.23, 0, 0.76, 0.04, 3.55, wood);
+    body(0, 0.27, 0, 0.87, 0.09, 3.65, frame);
+    body(0, 0.325, 0, 0.65, 0.045, 3.38, grip);
     for (const side of [-1, 1]) {
-      const tail = body(0, 0.38, side * 1.83, 0.8, 0.085, 0.42, wood);
+      const tail = body(0, 0.38, side * 1.83, 0.8, 0.085, 0.42, frame);
       tail.rotation.x = -side * 0.27;
-      const top = body(0, 0.43, side * 1.83, 0.76, 0.035, 0.38, grip);
+      const top = body(0, 0.43, side * 1.83, 0.6, 0.035, 0.32, grip);
       top.rotation.x = -side * 0.27;
       body(0, 0.235, side * 1.45, 0.38, 0.1, 0.2, alloy);
       bar([-0.47, 0.14, side * 1.45], [0.47, 0.14, side * 1.45], 0.045, alloy);
@@ -2205,16 +2201,15 @@ export function createVehicle(scene, kind, carColor) {
     glass.rotation.x = -0.26;
     group.add(glass);
   } else if (kind === "ship") {
-    const marine = texturedMaterial("nautical-metal", "#ffffff", 2, 1);
     const timber = texturedMaterial("nautical-timber", "#ffffff", 2, 2);
-    const hull = new T.Mesh(new T.SphereGeometry(1, 32, 20, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), marine);
+    const hull = new T.Mesh(new T.SphereGeometry(1, 32, 20, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), frame);
     hull.scale.set(1.8, 1.1, 3.25);
     hull.position.y = 1.45;
     group.add(hull);
     body(0, 1.45, 0, 3.6, 0.18, 6.5, timber);
     for (const z of [-0.9, 1.05]) body(0, 1.62, z, 1.6, 0.26, 0.9, timber);
     for (const side of [-1, 1]) {
-      body(side * 1.57, 1.9, 0, 0.19, 0.8, 5.3, marine);
+      body(side * 1.57, 1.9, 0, 0.19, 0.8, 5.3, frame);
       for (const z of [-1.65, 1.65]) wheel(side * 1.2, 0.48, z, 0.48);
     }
     body(0, 2.0, -1.65, 0.17, 1.1, 0.17, alloy);
@@ -2259,6 +2254,7 @@ export function createVehicle(scene, kind, carColor) {
     body(0, 1.47, -0.85, 0.22, 0.19, 0.18, material("#f8dfa0"));
     body(0, 1.22, 1.82, 0.26, 0.11, 0.08, material("#c84045"));
   }
+  group.userData.setColor = (key) => frame.color.set(VEHICLE_COLORS[normalizeVehicleColor(key)].color);
   let lastPosition = null;
   group.userData.moveTo = (position) => {
     const distance = lastPosition

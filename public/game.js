@@ -1,4 +1,4 @@
-import { MENU_THEMES, CAR_COLORS, normalizeMenuTheme, normalizeCarColor } from "./themes.js";
+import { MENU_THEMES, VEHICLE_COLORS, normalizeMenuTheme, normalizeVehicleColor } from "./themes.js";
 import { websocketUrl } from "./multiplayer.js";
 import {
   EXTRA_RIDES,
@@ -147,7 +147,7 @@ let appearance = load("shuttle.avatar", {
   shoes: 0,
   racket: 0,
 });
-appearance.carColor = normalizeCarColor(appearance.carColor);
+appearance.carColor = normalizeVehicleColor(appearance.carColor);
 let menuTheme = normalizeMenuTheme(load("shuttle.menuTheme", "pink"));
 document.documentElement.style.setProperty("--theme-hue-shift", MENU_THEMES[menuTheme].shift + "deg");
 let wins = Math.max(0, Number(load("shuttle.wins", 0)) || 0);
@@ -820,13 +820,10 @@ renderThemeSwatches("menuThemeSwatches", MENU_THEMES, menuTheme, (key) => {
   document.documentElement.style.setProperty("--theme-hue-shift", MENU_THEMES[key].shift + "deg");
   save("shuttle.menuTheme", key);
 });
-renderThemeSwatches("carColorSwatches", CAR_COLORS, appearance.carColor, (key) => {
+renderThemeSwatches("vehicleColorSwatches", VEHICLE_COLORS, appearance.carColor, (key) => {
   appearance.carColor = key;
   save("shuttle.avatar", appearance);
-  if (vehicleKind === "car") {
-    scene.remove(vehicleModel);
-    vehicleModel = createVehicle(scene, "car", key);
-  }
+  vehicleModel?.userData.setColor(key);
   if (room) send("avatar", { avatar: appearance });
 });
 $("closeMenu").onclick = closePanels;
