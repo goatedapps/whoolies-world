@@ -2260,7 +2260,8 @@ export function createVehicle(scene, kind, vehicleColor) {
         wheel.group.rotation.x -= distance / wheel.radius;
     lastPosition = { x: position.x, z: position.z };
     group.position.set(position.x, position.y, position.z);
-    group.rotation.set(kind === "skateboard" ? skateboardTrickPose(position.skateTrick).pitch : 0, -position.yaw, 0, "YXZ");
+    const trick = kind === "skateboard" ? skateboardTrickPose(position.skateTrick, position.skateTrickKind) : null;
+    group.rotation.set(trick?.pitch || 0, -position.yaw, trick?.roll || 0, "YXZ");
   };
   return group;
 }
@@ -2470,10 +2471,12 @@ export function createAvatar(scene, appearance, name, team) {
       } else if (p.vehicle) {
         racket.visible = false;
         if (p.vehicle === "skateboard") {
-          arms[0].rotation.x = arms[1].rotation.x = 0.35;
-          arms[0].rotation.z = -0.48;
-          arms[1].rotation.z = 0.48;
-          legs[0].rotation.x = legs[1].rotation.x = 0;
+          const lift = skateboardTrickPose(p.skateTrick, p.skateTrickKind).riderLift;
+          arms[0].rotation.x = arms[1].rotation.x = 0.35 + lift;
+          arms[0].rotation.z = -0.48 - lift;
+          arms[1].rotation.z = 0.48 + lift;
+          legs[0].rotation.x = -lift * 0.8;
+          legs[1].rotation.x = lift * 0.8;
         } else if (p.vehicle === "scooter") {
           arms[0].rotation.x = arms[1].rotation.x = p.passenger ? 0.9 : 1.2;
           legs[0].rotation.x = legs[1].rotation.x = 0;

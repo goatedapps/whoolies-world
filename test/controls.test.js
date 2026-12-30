@@ -72,8 +72,8 @@ test("all vehicle rider positions stay separate while turning", () => {
 });
 
 test("skateboard ollie lifts and tilts the deck, keeping the solo rider on it", () => {
-  assert.deepEqual(skateboardTrickPose(null), {lift: 0, pitch: 0});
-  assert.deepEqual(skateboardTrickPose(1), {lift: 0, pitch: 0});
+  assert.deepEqual(skateboardTrickPose(null), {lift: 0, pitch: 0, roll: 0, riderLift: 0});
+  assert.deepEqual(skateboardTrickPose(1), {lift: 0, pitch: 0, roll: 0, riderLift: 0});
   const pose = skateboardTrickPose(0.25);
   assert.ok(pose.lift > 1 && pose.pitch > 0);
   assert.ok(skateboardTrickPose(0.75).pitch < 0);
@@ -81,4 +81,14 @@ test("skateboard ollie lifts and tilts the deck, keeping the solo rider on it", 
   const rider = vehicleSeatPose(driver, 0);
   near(rider.y + vehicleSeatHeight("skateboard"), pose.lift + 0.30 * Math.cos(pose.pitch));
   near(rider.z, driver.z + 0.30 * Math.sin(pose.pitch));
+});
+
+test("kickflip rotates the board beneath an upright airborne rider and lands level", () => {
+  const pose = skateboardTrickPose(0.5, "kickflip");
+  near(pose.roll, Math.PI);
+  assert.ok(pose.riderLift > 0.5);
+  const rider = vehicleSeatPose({vehicle: "skateboard", x: 0, z: 0, y: pose.lift, yaw: 0, skateTrick: 0.5, skateTrickKind: "kickflip"}, 0);
+  near(rider.y, pose.lift + pose.riderLift);
+  near(skateboardTrickPose(0.9, "kickflip").roll, Math.PI * 2);
+  assert.deepEqual(skateboardTrickPose(1, "kickflip"), {lift: 0, pitch: 0, roll: 0, riderLift: 0});
 });

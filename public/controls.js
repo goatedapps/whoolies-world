@@ -41,19 +41,32 @@ export function travelSpeed(running, exhausted, riding = false) {
 }
 
 export const SKATE_TRICK_DURATION = 0.85;
-export function skateboardTrickPose(progress) {
+export function skateboardTrickPose(progress, kind = "ollie") {
   if (!Number.isFinite(progress) || progress <= 0 || progress >= 1)
-    return { lift: 0, pitch: 0 };
+    return { lift: 0, pitch: 0, roll: 0, riderLift: 0 };
+  if (kind === "kickflip") {
+    const airborne = Math.sin(Math.PI * progress);
+    const turn = Math.max(0, Math.min(1, (progress - 0.15) / 0.7));
+    return {
+      lift: 1.55 * airborne,
+      pitch: 0.12 * Math.sin(Math.PI * 2 * progress),
+      roll: Math.PI * 2 * turn * turn * (3 - 2 * turn),
+      riderLift: 0.55 * airborne,
+    };
+  }
   return {
     lift: 1.45 * Math.sin(Math.PI * progress),
     pitch: 0.32 * Math.sin(Math.PI * 2 * progress),
+    roll: 0,
+    riderLift: 0,
   };
 }
 export function vehicleSeatPose(driver, seat) {
   const { x: offsetX, z: offsetZ, height } = VEHICLE_SEATS[driver.vehicle]?.[seat] || { x: 0, z: 0, height: 0 };
-  const pitch = driver.vehicle === "skateboard" ? skateboardTrickPose(driver.skateTrick).pitch : 0;
+  const trick = driver.vehicle === "skateboard" ? skateboardTrickPose(driver.skateTrick, driver.skateTrickKind) : null;
+  const pitch = trick?.pitch || 0;
   const depth = offsetZ * Math.cos(pitch) + height * Math.sin(pitch);
-  const lift = height * (Math.cos(pitch) - 1) - offsetZ * Math.sin(pitch);
+  const lift = height * (Math.cos(pitch) - 1) - offsetZ * Math.sin(pitch) + (trick?.riderLift || 0);
   const cos = Math.cos(driver.yaw), sin = Math.sin(driver.yaw);
   return { x: driver.x + offsetX * cos - depth * sin, z: driver.z + offsetX * sin + depth * cos, y: (driver.y || 0) + lift, yaw: driver.yaw };
 }

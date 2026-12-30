@@ -751,7 +751,8 @@ wss.on("connection", (ws) => {
           )
         : campus.z;
       player.skateTrick = player.vehicle === "skateboard" && Number.isFinite(m.skateTrick) && m.skateTrick >= 0 && m.skateTrick < 1 ? m.skateTrick : null;
-      player.y = player.vehicle === "skateboard" ? skateboardTrickPose(player.skateTrick).lift : clamp(m.y, 0, 4);
+      player.skateTrickKind = player.skateTrick == null ? null : m.skateTrickKind === "kickflip" ? "kickflip" : "ollie";
+      player.y = player.vehicle === "skateboard" ? skateboardTrickPose(player.skateTrick, player.skateTrickKind).lift : clamp(m.y, 0, 4);
       player.yaw = m.yaw;
       drainEnergy(
         room,
