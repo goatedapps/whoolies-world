@@ -1763,20 +1763,36 @@ body.welcome-open > :not(#menu):not(script) {
   justify-content: flex-end;
 }
 .touch-buttons {
-  grid-template-columns: repeat(2, 55px);
-  grid-template-rows: repeat(2, 55px);
+  grid-template-columns: repeat(2, 62px);
+  grid-template-rows: repeat(2, 62px) 76px;
   gap: 6px;
+  pointer-events: none;
+}
+.touch-buttons button {
+  width: 62px;
+  height: 62px;
+  pointer-events: auto;
+  padding: 2px;
 }
 .touch-buttons .hit {
   grid-column: 2;
   grid-row: 2;
-  width: 55px;
-  height: 55px;
+  width: 62px;
+  height: 62px;
   align-self: auto;
 }
 .touch-buttons #touchJump {
+  grid-column: 1 / 3;
+  grid-row: 3;
+  width: 100%;
+  height: 76px;
+  border-radius: 32px;
+  font-size: 18px;
+}
+.touch-buttons #touchCartwheel {
   grid-column: 1;
   grid-row: 2;
+  font-size: 11px;
 }
 .touch-buttons #touchTurbo {
   grid-column: 1;
@@ -1788,13 +1804,38 @@ body.welcome-open > :not(#menu):not(script) {
 }
 @media (max-width: 600px) {
   .touch-buttons {
+    grid-template-columns: repeat(2, 54px);
+    grid-template-rows: repeat(2, 54px) 68px;
+  }
+  .touch-buttons button,
+  .touch-buttons .hit {
+    width: 54px;
+    height: 54px;
+  }
+  .touch-buttons #touchCartwheel {
+    font-size: 9px;
+  }
+  .touch-buttons #touchJump {
+    height: 68px;
+  }
+}
+@media (max-height: 400px) {
+  .touch-buttons {
     grid-template-columns: repeat(2, 46px);
-    grid-template-rows: repeat(2, 46px);
+    grid-template-rows: repeat(2, 46px) 56px;
+    gap: 4px;
   }
   .touch-buttons button,
   .touch-buttons .hit {
     width: 46px;
     height: 46px;
+  }
+  .touch-buttons #touchCartwheel {
+    font-size: 8px;
+  }
+  .touch-buttons #touchJump {
+    height: 56px;
+    font-size: 16px;
   }
 }
 

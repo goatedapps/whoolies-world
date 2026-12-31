@@ -25,6 +25,8 @@ import {
   vehicleSeatPose,
   skateboardTrickPose,
   SKATE_TRICK_DURATION,
+  CARTWHEEL_DURATION,
+  CARTWHEEL_DISTANCE,
   seatedVehicle,
   acceptsPassenger,
   VEHICLE_KINDS,
@@ -432,6 +434,7 @@ function openPanel(id) {
   $("stick").style.transform = "translate(-50%,-50%)";
 }
 function teleport(x, z, yaw = 0, smooth = false) {
+  player.cartwheel = null;
   player.sitting = false;
   jumpsUsed = 0;
   player.hanging = false;
@@ -1052,6 +1055,7 @@ function leavePassenger() {
 }
 function mountVehicle(kind) {
   if (vehicleKind === kind) return;
+  player.cartwheel = null;
   if (vehicleKind === "skateboard") { player.skateTrick = null; player.skateTrickKind = null; player.y = 0; verticalSpeed = 0; }
   if (vehicleModel) scene.remove(vehicleModel);
   vehicleKind = kind;
@@ -1087,7 +1091,6 @@ $("dismountVehicle").onclick = () => {
   closePanels();
 };
 $("closeVehicle").onclick = closePanels;
-$("touchVehicle").onclick = vehicleMenu;
 function nearby(point, range = 3.5) {
   return Math.hypot(player.x - point.x, player.z - point.z) < range;
 }
@@ -1577,6 +1580,7 @@ function squeezeSelected() {
 }
 function interact() {
   if (panelOpen()) return;
+  if (player.cartwheel != null) return;
   if (vehicleKind === "skateboard") return startSkateTrick("kickflip");
   if (passengerVehicle === "skateboard") return notice("Use Q or Ride to dismount.");
   if (leavePassenger()) return;
@@ -1833,7 +1837,18 @@ function startSkateTrick(kind) {
   verticalSpeed = 0;
   notice(kind === "kickflip" ? "Kickflip! Q to dismount." : "Ollie! Q to dismount.");
 }
+function canCartwheel() {
+  return !panelOpen() && !activeMatch() && !(race && !race.finished) && !restSession && !ride && !vehicleKind && !passengerOf && !player.onPlatform && !player.sitting && !player.carryingPet && !(player.eatingUntil > Date.now()) && player.y < 0.05 && player.cartwheel == null;
+}
+function startCartwheel() {
+  if (!canCartwheel()) return;
+  player.cartwheel = 0;
+  verticalSpeed = 0;
+  player.y = 0;
+  notice("Cartwheel!");
+}
 function doJump() {
+  if (player.cartwheel != null) return;
   if (passengerVehicle === "skateboard") return notice("Use Q or Ride to dismount.");
   if (leavePassenger()) return;
   if (vehicleKind === "skateboard") {
@@ -2161,12 +2176,25 @@ window.addEventListener("blur", resetMobileTouches);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) resetMobileTouches();
 });
-$("touchJump").onpointerdown = doJump;
-$("touchHit").onclick = interact;
-$("touchTurbo").onclick = () => {
+function bindTouchAction(id, action) {
+  const button = $(id);
+  button.onpointerdown = (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    action();
+  };
+  button.onclick = (event) => {
+    if (event.detail === 0) action();
+  };
+}
+bindTouchAction("touchJump", doJump);
+bindTouchAction("touchHit", interact);
+bindTouchAction("touchCartwheel", startCartwheel);
+bindTouchAction("touchVehicle", vehicleMenu);
+bindTouchAction("touchTurbo", () => {
   running = !running;
   $("touchTurbo").classList.toggle("active", running);
-};
+});
 $("smashButton").onclick = () => doHit(true);
 
 const marker = new T.Mesh(
@@ -2339,7 +2367,14 @@ function movement(dt) {
     oldY = player.y;
   const match = activeMatch();
   const courtYaw = match && (sideOf(match, player.team) === 1 ? 0 : Math.PI);
-  if (
+  if (player.cartwheel != null) {
+    const progress = Math.min(1, player.cartwheel + dt / CARTWHEEL_DURATION);
+    const distance = (progress - player.cartwheel) * CARTWHEEL_DISTANCE;
+    player.x += Math.cos(player.yaw) * distance;
+    player.z += Math.sin(player.yaw) * distance;
+    player.moving = true;
+    player.cartwheel = progress < 1 ? progress : null;
+  } else if (
     !panelOpen() &&
     !changingServe &&
     match?.phase !== "countdown" &&
@@ -2549,6 +2584,7 @@ function updateHud(match) {
   $("location").textContent = location();
   $("touchTurbo").disabled = exhausted;
   $("touchHit").textContent = match && match.phase !== "finished" ? "Hit" : vehicleKind === "skateboard" ? "Flip" : "Inter";
+  $("touchCartwheel").disabled = !canCartwheel();
   $("finalsToggle").disabled = Boolean((match && match.phase !== "finished") || (race && !race.finished) || restSession);
   $("mapDot").style.left =
     `${clamp(((player.x - CAMPUS_BOUNDS.minX) / (CAMPUS_BOUNDS.maxX - CAMPUS_BOUNDS.minX)) * 100, 3, 97)}%`;
@@ -2752,6 +2788,7 @@ function animate(now) {
       vehicle: vehicleKind,
       skateTrick: player.skateTrick,
       skateTrickKind: player.skateTrickKind,
+      cartwheel: player.cartwheel,
       swingAngle,
       roundAngle,
     });
@@ -2784,6 +2821,7 @@ function animate(now) {
   visualPlayer.vehicle = passengerVehicle || vehicleKind;
   visualPlayer.skateTrick = player.skateTrick;
   visualPlayer.skateTrickKind = player.skateTrickKind;
+  visualPlayer.cartwheel = player.cartwheel;
   visualPlayer.passenger = Boolean(passengerOf);
   if (passengerVehicle) { visualPlayer.y = player.y + vehicleSeatHeight(passengerVehicle, 1); visualPlayer.sitting = seatedVehicle(passengerVehicle); }
   if (vehicleModel) {
@@ -2837,6 +2875,7 @@ function animate(now) {
     position.vehicle = target.passengerVehicle || target.vehicle;
     position.skateTrick = target.skateTrick;
     position.skateTrickKind = target.skateTrickKind;
+    position.cartwheel = target.cartwheel;
     position.passenger = Boolean(target.passengerOf);
     if (target.passengerVehicle) {
       if (target.passengerOf === clientId && vehicleKind) Object.assign(position, vehicleSeatPose({ ...player, vehicle: vehicleKind }, 1));

@@ -9,7 +9,7 @@ import {
   SWING_LENGTH,
 } from "./playground.js";
 import * as T from "three";
-import { VEHICLE_SEATS, skateboardTrickPose } from "./controls.js";
+import { VEHICLE_SEATS, skateboardTrickPose, cartwheelPose } from "./controls.js";
 import { vendingPrice } from "./inventory.js";
 import { VEHICLE_COLORS, normalizeVehicleColor } from "./themes.js";
 import { COURTS, HALF_LENGTH, HALF_WIDTH, SINGLES_WIDTH } from "./match.js";
@@ -2428,7 +2428,7 @@ export function createAvatar(scene, appearance, name, team) {
     update(p, dt, now) {
       group.position.set(p.x, 0, p.z);
       if (p.resting) {
-        limb.position.y = 1.18;
+        limb.position.set(0, 1.18, 0);
         limb.rotation.set(Math.PI / 2, 0, 0);
         racket.visible = false;
         snack.visible = false;
@@ -2436,21 +2436,21 @@ export function createAvatar(scene, appearance, name, team) {
         handCard.visible = false;
         shadow.visible = false;
         label.position.y = 2;
-        for (const part of [...arms, ...legs]) part.rotation.x = 0;
+        for (const part of [...arms, ...legs]) part.rotation.set(0, 0, 0);
         lastX = p.x;
         lastZ = p.z;
         return;
       }
-      limb.rotation.x = 0;
+      limb.rotation.set(0, -p.yaw, 0, "YXZ");
       racket.visible = p.inventory?.equipped !== false;
       snack.visible = false;
       squishyToy.visible = false;
       handCard.visible = false;
       mouth.scale.y = 0.04;
       arms[0].rotation.z = arms[1].rotation.z = 0;
+      legs[0].rotation.z = legs[1].rotation.z = 0;
       shadow.visible = true;
-      limb.position.y = (p.y || 0) - (p.sitting ? 1.05 : 0);
-      limb.rotation.y = -p.yaw;
+      limb.position.set(0, (p.y || 0) - (p.sitting ? 1.05 : 0), 0);
       label.position.y = 3.15 + (p.y || 0);
       const speed = Math.hypot(p.x - lastX, p.z - lastZ) / Math.max(dt, 0.001);
       walk += Math.min(speed, 12) * dt * 1.8;
@@ -2466,7 +2466,22 @@ export function createAvatar(scene, appearance, name, team) {
           : elapsed >= 0 && elapsed < 1
             ? 0.48 + Math.sin(elapsed * Math.PI) * 1.8
             : 0.48 + Math.sin(walk) * a * 0.42;
-      if (p.hanging) {
+      if (p.cartwheel != null && !p.vehicle && !p.sitting && !p.hanging && !p.climbing) {
+        const { roll, spread } = cartwheelPose(p.cartwheel);
+        const pivot = 1.52;
+        const side = pivot * Math.sin(roll);
+        limb.rotation.z = roll;
+        limb.position.x = side * Math.cos(p.yaw);
+        limb.position.z = side * Math.sin(p.yaw);
+        limb.position.y += pivot * (1 - Math.cos(roll));
+        arms[0].rotation.x = arms[1].rotation.x = 0;
+        arms[0].rotation.z = -Math.PI * 0.92 * spread;
+        arms[1].rotation.z = Math.PI * 0.92 * spread;
+        legs[0].rotation.x = legs[1].rotation.x = 0;
+        legs[0].rotation.z = -0.63 * spread;
+        legs[1].rotation.z = 0.63 * spread;
+        racket.visible = false;
+      } else if (p.hanging) {
         racket.visible = false;
         arms[0].rotation.x = arms[1].rotation.x = Math.PI * 0.93;
       } else if (p.vehicle) {

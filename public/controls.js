@@ -41,6 +41,13 @@ export function travelSpeed(running, exhausted, riding = false) {
 }
 
 export const SKATE_TRICK_DURATION = 0.85;
+export const CARTWHEEL_DURATION = 1.05;
+export const CARTWHEEL_DISTANCE = 3.4;
+export function cartwheelPose(progress) {
+  if (!Number.isFinite(progress) || progress <= 0 || progress >= 1)
+    return { roll: 0, spread: 0 };
+  return { roll: -Math.PI * 2 * progress, spread: Math.sin(Math.PI * progress) };
+}
 export function skateboardTrickPose(progress, kind = "ollie") {
   if (!Number.isFinite(progress) || progress <= 0 || progress >= 1)
     return { lift: 0, pitch: 0, roll: 0, riderLift: 0 };

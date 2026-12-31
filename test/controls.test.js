@@ -11,6 +11,7 @@ import {
   VEHICLE_KINDS,
   seatedVehicle,
   acceptsPassenger,
+  cartwheelPose,
 } from "../public/controls.js";
 
 const near = (actual, expected) =>
@@ -91,4 +92,13 @@ test("kickflip rotates the board beneath an upright airborne rider and lands lev
   near(rider.y, pose.lift + pose.riderLift);
   near(skateboardTrickPose(0.9, "kickflip").roll, Math.PI * 2);
   assert.deepEqual(skateboardTrickPose(1, "kickflip"), {lift: 0, pitch: 0, roll: 0, riderLift: 0});
+});
+
+test("cartwheel rotates sideways through a handstand and returns to standing", () => {
+  assert.deepEqual(cartwheelPose(0), { roll: 0, spread: 0 });
+  near(cartwheelPose(0.25).roll, -Math.PI / 2);
+  near(cartwheelPose(0.5).roll, -Math.PI);
+  near(cartwheelPose(0.5).spread, 1);
+  near(cartwheelPose(0.75).roll, -Math.PI * 1.5);
+  assert.deepEqual(cartwheelPose(1), { roll: 0, spread: 0 });
 });

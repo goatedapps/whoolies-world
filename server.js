@@ -532,6 +532,7 @@ wss.on("connection", (ws) => {
       }
     }
     if (m.type === "move" && [m.x, m.y, m.z, m.yaw].every(Number.isFinite)) {
+      player.cartwheel = null;
       if (player.resting || player.passengerOf) return;
       if (player.sharedRide) { player.rideForward = Boolean(m.rideForward); return; }
       const before = {
@@ -757,6 +758,7 @@ wss.on("connection", (ws) => {
         : campus.z;
       player.skateTrick = player.vehicle === "skateboard" && Number.isFinite(m.skateTrick) && m.skateTrick >= 0 && m.skateTrick < 1 ? m.skateTrick : null;
       player.skateTrickKind = player.skateTrick == null ? null : m.skateTrickKind === "kickflip" ? "kickflip" : "ollie";
+      if (!room.match && !racing && !player.vehicle && !player.sitting && !player.carryingPet && Number.isFinite(m.cartwheel) && m.cartwheel >= 0 && m.cartwheel < 1 && m.y < 0.05) player.cartwheel = m.cartwheel;
       player.y = player.vehicle === "skateboard" ? skateboardTrickPose(player.skateTrick, player.skateTrickKind).lift : clamp(m.y, 0, 4);
       player.yaw = m.yaw;
       drainEnergy(
