@@ -10,5 +10,6 @@
 - `public/race.js` and `public/obstacles.js` define fixed competition lanes and shared solo NPC race simulation.
 - `public/audio.js` plays generated music and deduplicated match audio events, including racket hits and rally feedback.
 - `public/inventory.js` owns the five-slot inventory, permanent racket, daily allowance, vending prices, credit-card purchase requirement and pickup/drop rules; multiplayer purchases are confirmed by the server before dispensing.
+- `public/slime.js` handles reusable slime close-up gestures, reset and short interaction sounds on pointer input.
 - `public/collision.js` shares solid-object collision between client and server.
 - GitHub Pages builds static assets using `npm run build:pages`, while Render runs the WebSocket server; keep browser asset paths relative and the multiplayer endpoint configurable.

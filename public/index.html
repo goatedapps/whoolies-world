@@ -317,6 +317,15 @@
         </div>
       </div>
     </aside>
+    <aside id="slimePanel" class="panel slime-panel" role="dialog" aria-labelledby="slimeTitle" hidden>
+      <div class="menu-head">
+        <h2 id="slimeTitle">Slime</h2>
+        <button id="closeSlime" class="icon" aria-label="Close slime">×</button>
+      </div>
+      <p id="slimeInstructions">Press the slime or drag to stretch it.</p>
+      <canvas id="slimeCanvas" class="slime-canvas" aria-label="Interactive slime" tabindex="0"></canvas>
+      <button id="resetSlime" class="primary full">Reset slime</button>
+    </aside>
     <aside id="petPanel" class="panel pet-panel" hidden>
       <div class="menu-head">
         <h2 id="petPanelTitle">Your pet</h2>

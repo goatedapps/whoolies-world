@@ -474,6 +474,8 @@ function vendingMachine(parent, machine) {
         new T.PlaneGeometry(0.62, 0.68),
         new T.MeshBasicMaterial({
           map: bitmap(vendingProductImage(product, machine.kind)),
+          transparent: isSquishy,
+          alphaTest: isSquishy ? 0.02 : 0,
         }),
       );
       packageMesh.position.set(px, y, front + 0.055);

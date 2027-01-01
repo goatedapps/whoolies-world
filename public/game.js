@@ -32,6 +32,7 @@ import {
   VEHICLE_KINDS,
 } from "./controls.js";
 import { createGameAudio } from "./audio.js";
+import { createSlimeStudio } from "./slime.js";
 import {
   COURSE_LENGTH,
   coursePosition,
@@ -109,6 +110,7 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const gameAudio = createGameAudio($("effectsToggle"), $("musicToggle"));
+const slimeStudio = createSlimeStudio($("slimeCanvas"), $("slimeTitle"), $("slimeInstructions"), $("resetSlime"), gameAudio);
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 const show = (id, value = true) => {
   $(id).hidden = !value;
@@ -204,10 +206,11 @@ function renderInventory() {
         : "Equip"
       : item?.kind === "card"
         ? "Drop card"
-        : item?.kind === "squishy" ? "Squeeze" : item?.product < 3
+        : item?.kind === "squishy" ? productAction(item) : item?.product < 3
           ? "Drink"
           : "Eat";
 }
+function productAction(item) { return SQUISHY_PRODUCTS[item.product]?.slime ? "Play with slime" : "Squeeze"; }
 function saveInventory() {
   save("shuttle.inventory", inventory);
   renderInventory();
@@ -417,11 +420,13 @@ const panels = [
   "coach",
   "difficulty",
   "vending",
+  "slimePanel",
   "petPanel",
   "vehiclePanel",
 ];
 const panelOpen = () => panels.some((id) => !$(id).hidden);
 function closePanels() {
+  slimeStudio.close();
   panels.forEach((id) => show(id, false));
 }
 function openPanel(id) {
@@ -1449,7 +1454,7 @@ function openVending() {
   const machine = VENDING[vendingIndex(player.x, player.z)];
   const catalog = vendingProducts(machine);
   $("vendingTitle").textContent = machine.kind === "squishy" ? "Squishy vending machine" : "Vending machine";
-  $("vendingDescription").textContent = machine.kind === "squishy" ? "Squishies cost $7 each. Select its slot and press E to squeeze it." : "Snacks and drinks cost $10 each. Every item restores 40% energy.";
+  $("vendingDescription").textContent = machine.kind === "squishy" ? "Toys and slimes cost $7 each. Select a slot and press E to play." : "Snacks and drinks cost $10 each. Every item restores 40% energy.";
   renderVendingCatalog(machine);
   $("vendingDisplay").textContent = "Select 1–" + catalog.length;
   $("vendingTray").textContent = "Pick up";
@@ -1496,6 +1501,7 @@ function dispensePurchase(machineIndex, index, storedSlot) {
 }
 $("vendingToggle").onclick = openVending;
 $("closeVending").onclick = closePanels;
+$("closeSlime").onclick = closePanels;
 function chooseInventorySlot(index) {
   selectSlot(inventory, index);
   saveInventory();
@@ -1578,7 +1584,14 @@ function renderVendingCatalog(machine) {
 function squeezeSelected() {
   if (activeMatch() || restSession || (race && !race.finished) || vehicleKind || ride) return;
   const item = inventory.slots[inventory.selected];
-  if (item?.kind !== "squishy" || (player.squishUntil || 0) > Date.now()) return;
+  if (item?.kind !== "squishy") return;
+  const product = SQUISHY_PRODUCTS[item.product];
+  if (product?.slime) {
+    openPanel("slimePanel");
+    slimeStudio.open(product);
+    return;
+  }
+  if ((player.squishUntil || 0) > Date.now()) return;
   player.squishUntil = Date.now() + 750;
   gameAudio.squish();
   if (room) send("squish");

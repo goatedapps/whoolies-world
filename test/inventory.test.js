@@ -17,6 +17,7 @@ import {
   beginConsumption,
   normalizeStamina,
   recharge,
+  SQUISHY_PRODUCTS,
 } from "../public/campus.js";
 
 test("five slots preserve the racket, and vending requires a credit card", () => {
@@ -70,7 +71,7 @@ test("squishies are reusable, survive serialization and can free an inventory sl
   selectSlot(bag, 2);
   assert.equal(discardSquishy(bag), true);
   assert.equal(bag.slots[2], null);
-  assert.equal(buyItem(bag, 8, "squishy"), "Choose a valid product.");
+  assert.equal(buyItem(bag, 9, "squishy"), "Choose a valid product.");
   dropCard(bag, 0, 0);
   assert.match(buyItem(bag, 0, "squishy"), /credit card/);
 });
@@ -109,4 +110,14 @@ test("vending purchases charge only successful transactions and reject insuffici
   assert.match(buyItem(bag, 1, "squishy"), /\$7/);
   assert.equal(bag.balance, 3);
   assert.equal(bag.slots[3], null);
+});
+
+test("both interactive slimes are reusable squishy purchases", () => {
+  const bag = normalizeInventory();
+  for (const [index, type] of [[7, "stretch"], [8, "crackle"]]) {
+    assert.equal(SQUISHY_PRODUCTS[index].slime, type);
+    assert.equal(buyItem(bag, index, "squishy"), null);
+  }
+  assert.equal(bag.balance, 86);
+  assert.deepEqual(normalizeInventory(JSON.parse(JSON.stringify(bag))).slots.slice(2, 4), [{kind: "squishy", product: 7}, {kind: "squishy", product: 8}]);
 });

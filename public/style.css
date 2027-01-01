@@ -1147,6 +1147,26 @@ body {
 .vending-panel {
   width: min(530px, calc(100vw - 30px));
 }
+.slime-panel {
+  width: min(780px, calc(100vw - 24px));
+  padding: clamp(12px, 2.6vw, 22px);
+  text-align: center;
+}
+.slime-panel .menu-head { text-align: left; }
+.slime-panel p { margin: 4px 0 10px; }
+.slime-canvas {
+  display: block;
+  width: 100%;
+  height: min(57dvh, 510px);
+  min-height: 160px;
+  margin: 0 auto 12px;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 45% 25%, #fff9fb, #f0dce9 72%, #e3cbe0);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.slime-canvas:active { cursor: grabbing; }
 .vending-interface {
   display: grid;
   grid-template-columns: 1fr 112px;

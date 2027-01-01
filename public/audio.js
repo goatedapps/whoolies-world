@@ -8,6 +8,8 @@ const CLIPS = {
   squish: "./audio/squish.mp3",
   vending: "./audio/vending-machine.mp3",
   engine: "./audio/engine-start.mp3",
+  slimeStretch: "./audio/slime-asmr.mp3",
+  slimeCrackle: "./audio/slime-crackle.mp3",
 };
 
 const preferences = () => {
@@ -36,6 +38,7 @@ export function createGameAudio(effectsButton, musicButton) {
     lastVoice = -Infinity;
   const activeVoices = new Set();
   let activeCheer;
+  let activeSlime, slimeRequest = 0;
 
   function reflectSettings() {
     effectsButton.textContent = settings.effects ? "🔊" : "🔇";
@@ -128,6 +131,15 @@ export function createGameAudio(effectsButton, musicButton) {
       gain.gain.linearRampToValueAtTime(0, start + duration);
       source.start(start, 0, duration);
     } else source.start();
+    return source;
+  }
+
+  function stopSlime() {
+    slimeRequest++;
+    if (activeSlime) {
+      try { activeSlime.stop(); } catch {}
+      activeSlime = null;
+    }
   }
 
   effectsButton.addEventListener("click", () => {
@@ -140,6 +152,7 @@ export function createGameAudio(effectsButton, musicButton) {
         0.025,
       );
     if (settings.effects) unlock();
+    else stopSlime();
   });
   musicButton.addEventListener("click", () => {
     settings.music = !settings.music;
@@ -169,6 +182,14 @@ export function createGameAudio(effectsButton, musicButton) {
       await unlock();
       play("squish");
     },
+    async slime(kind, duration) {
+      stopSlime();
+      const request = slimeRequest;
+      if (!settings.effects) return;
+      await unlock();
+      if (request === slimeRequest) activeSlime = play(kind === "crackle" ? "slimeCrackle" : "slimeStretch", duration);
+    },
+    stopSlime,
     async consume(product, until) {
       if (!settings.effects) return;
       await unlock();

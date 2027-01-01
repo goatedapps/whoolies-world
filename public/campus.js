@@ -64,6 +64,8 @@ export const SQUISHY_PRODUCTS = [
   { name: "Blue gumdrop", asset: "blue-gumdrop", color: "#69bddd" },
   { name: "White cat", asset: "white-cat", color: "#f4e8e2" },
   { name: "Glitter paw", asset: "glitter-paw", color: "#e5a7c9" },
+  { name: "Milk and Cookies Slime", asset: "milk-cookies-slime", color: "#b6ddec", slime: "stretch" },
+  { name: "Rainbow Crackle Slime", asset: "rainbow-crackle-slime", color: "#ecb4ba", slime: "crackle" },
 ];
 export function vendingProducts(machine) {
   return machine?.kind === "squishy" ? SQUISHY_PRODUCTS : VENDING_PRODUCTS;
