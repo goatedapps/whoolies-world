@@ -82,6 +82,7 @@ import {
   buyItem,
   vendingPrice,
   refreshAllowance,
+  DAILY_CARRYOVER_PERCENT,
   takeFood,
   discardSquishy,
   selectSlot,
@@ -163,8 +164,9 @@ function renderInventory() {
   const signature = JSON.stringify(inventory);
   if (signature === renderedInventory) return;
   renderedInventory = signature;
-  $("walletBalance").textContent = `$${inventory.balance}`;
-  $("vendingBalance").textContent = `Balance $${inventory.balance} · $100 daily allowance`;
+  const balance = `$${inventory.balance.toFixed(Number.isInteger(inventory.balance) ? 0 : 2)}`;
+  $("walletBalance").textContent = balance;
+  $("vendingBalance").textContent = `Balance ${balance} · $100 daily · ${DAILY_CARRYOVER_PERCENT}% carries over`;
   const bar = $("hotbar");
   bar.replaceChildren();
   for (const [index, item] of inventory.slots.entries()) {

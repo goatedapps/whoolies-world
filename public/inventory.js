@@ -2,18 +2,25 @@ import { VENDING_PRODUCTS, SQUISHY_PRODUCTS } from "./campus.js";
 
 export const SLOT_COUNT = 5;
 export const DAILY_ALLOWANCE = 100;
+export const DAILY_CARRYOVER_PERCENT = 10;
 export function vendingPrice(kind = "food") { return kind === "squishy" ? 7 : 10; }
 export function allowanceDay(now = Date.now()) { return Math.floor(now / 86400000); }
 export function refreshAllowance(inventory, day = allowanceDay()) {
   if (inventory.allowanceDay >= day) return false;
-  inventory.balance = Math.min(Number.MAX_SAFE_INTEGER, inventory.balance + (day - inventory.allowanceDay) * DAILY_ALLOWANCE);
+  let cents = Math.round(inventory.balance * 100);
+  for (let remaining = day - inventory.allowanceDay; remaining > 0; remaining--) {
+    const next = DAILY_ALLOWANCE * 100 + Math.floor(cents / (100 / DAILY_CARRYOVER_PERCENT));
+    if (next === cents) break;
+    cents = next;
+  }
+  inventory.balance = cents / 100;
   inventory.allowanceDay = day;
   return true;
 }
 const racket = { kind: "racket" };
 export function normalizeInventory(data, day = allowanceDay()) {
   if (!Array.isArray(data?.slots)) data = { slots: [racket, { kind: "card" }], equipped: true };
-  const savedWallet = Number.isSafeInteger(data.balance) && data.balance >= 0 && Number.isSafeInteger(data.allowanceDay) && data.allowanceDay >= 0;
+  const savedWallet = Number.isFinite(data.balance) && data.balance >= 0 && data.balance <= Number.MAX_SAFE_INTEGER / 100 && Number.isSafeInteger(data.allowanceDay) && data.allowanceDay >= 0;
   const inventory = {
     slots: [racket, null, null, null, null],
     selected: Number.isInteger(data.selected)
@@ -21,7 +28,7 @@ export function normalizeInventory(data, day = allowanceDay()) {
       : 0,
     equipped: Boolean(data.equipped),
     droppedCard: null,
-    balance: savedWallet ? data.balance : DAILY_ALLOWANCE,
+    balance: savedWallet ? Math.round(data.balance * 100) / 100 : DAILY_ALLOWANCE,
     allowanceDay: savedWallet ? data.allowanceDay : day,
   };
   refreshAllowance(inventory, day);
@@ -65,7 +72,7 @@ export function buyItem(inventory, product, kind = "food", day = allowanceDay())
   if (slot < 0) return "Your five inventory slots are full.";
   const price = vendingPrice(kind);
   if (inventory.balance < price) return `You need $${price} to buy this item.`;
-  inventory.balance -= price;
+  inventory.balance = (Math.round(inventory.balance * 100) - price * 100) / 100;
   inventory.slots[slot] = { kind: kind === "squishy" ? "squishy" : "food", product };
   return null;
 }

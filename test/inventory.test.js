@@ -75,7 +75,7 @@ test("squishies are reusable, survive serialization and can free an inventory sl
   assert.match(buyItem(bag, 0, "squishy"), /credit card/);
 });
 
-test("daily allowance accumulates once per UTC day and persists through rejoining", () => {
+test("daily allowance carries over ten percent once per UTC day and persists through rejoining", () => {
   const bag = normalizeInventory(null, 20000);
   assert.equal(bag.balance, 100);
   assert.equal(buyItem(bag, 0, "food", 20000), null);
@@ -84,10 +84,14 @@ test("daily allowance accumulates once per UTC day and persists through rejoinin
   const restored = normalizeInventory(JSON.parse(JSON.stringify(bag)), 20000);
   assert.equal(restored.balance, 83);
   assert.equal(refreshAllowance(restored, 20001), true);
-  assert.equal(restored.balance, 183);
+  assert.equal(restored.balance, 108.3);
   assert.equal(refreshAllowance(restored, 20001), false);
   assert.equal(refreshAllowance(restored, 19999), false);
-  assert.equal(normalizeInventory(restored, 20003).balance, 383);
+  assert.equal(normalizeInventory(JSON.parse(JSON.stringify(restored)), 20001).balance, 108.3);
+  assert.equal(normalizeInventory(restored, 20003).balance, 111.08);
+  assert.equal(normalizeInventory(restored, 30000).balance, 111.11);
+  assert.equal(buyItem(restored, 0, "food", 20001), null);
+  assert.equal(restored.balance, 98.3);
 });
 
 test("vending purchases charge only successful transactions and reject insufficient funds", () => {
