@@ -116,8 +116,12 @@ test("both interactive slimes are reusable squishy purchases", () => {
   const bag = normalizeInventory();
   for (const [index, type] of [[7, "stretch"], [8, "crackle"]]) {
     assert.equal(SQUISHY_PRODUCTS[index].slime, type);
+    assert.equal(vendingPrice("squishy", index), 8);
     assert.equal(buyItem(bag, index, "squishy"), null);
   }
-  assert.equal(bag.balance, 86);
+  assert.equal(bag.balance, 84);
+  bag.balance = 7;
+  assert.match(buyItem(bag, 7, "squishy"), /\$8/);
+  assert.equal(bag.balance, 7);
   assert.deepEqual(normalizeInventory(JSON.parse(JSON.stringify(bag))).slots.slice(2, 4), [{kind: "squishy", product: 7}, {kind: "squishy", product: 8}]);
 });

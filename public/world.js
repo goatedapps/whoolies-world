@@ -480,7 +480,7 @@ function vendingMachine(parent, machine) {
       );
       packageMesh.position.set(px, y, front + 0.055);
       scene.add(packageMesh);
-      sign(scene, `${number + 1} · $${vendingPrice(machine.kind)}`, px, y - 0.36, front + 0.12, 0.60, 0.15);
+      sign(scene, `${number + 1} · $${vendingPrice(machine.kind, number)}`, px, y - 0.36, front + 0.12, 0.60, 0.15);
     }
   }
   const glass = new T.Mesh(

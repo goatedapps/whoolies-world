@@ -3,7 +3,9 @@ import { VENDING_PRODUCTS, SQUISHY_PRODUCTS } from "./campus.js";
 export const SLOT_COUNT = 5;
 export const DAILY_ALLOWANCE = 100;
 export const DAILY_CARRYOVER_PERCENT = 10;
-export function vendingPrice(kind = "food") { return kind === "squishy" ? 7 : 10; }
+export function vendingPrice(kind = "food", product) {
+  return kind === "squishy" ? (SQUISHY_PRODUCTS[product]?.slime ? 8 : 7) : 10;
+}
 export function allowanceDay(now = Date.now()) { return Math.floor(now / 86400000); }
 export function refreshAllowance(inventory, day = allowanceDay()) {
   if (inventory.allowanceDay >= day) return false;
@@ -70,7 +72,7 @@ export function buyItem(inventory, product, kind = "food", day = allowanceDay())
   if (!hasCard(inventory)) return "You need your credit card to purchase items.";
   const slot = freeSlot(inventory);
   if (slot < 0) return "Your five inventory slots are full.";
-  const price = vendingPrice(kind);
+  const price = vendingPrice(kind, product);
   if (inventory.balance < price) return `You need $${price} to buy this item.`;
   inventory.balance = (Math.round(inventory.balance * 100) - price * 100) / 100;
   inventory.slots[slot] = { kind: kind === "squishy" ? "squishy" : "food", product };

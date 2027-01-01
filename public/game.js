@@ -1454,7 +1454,7 @@ function openVending() {
   const machine = VENDING[vendingIndex(player.x, player.z)];
   const catalog = vendingProducts(machine);
   $("vendingTitle").textContent = machine.kind === "squishy" ? "Squishy vending machine" : "Vending machine";
-  $("vendingDescription").textContent = machine.kind === "squishy" ? "Toys and slimes cost $7 each. Select a slot and press E to play." : "Snacks and drinks cost $10 each. Every item restores 40% energy.";
+  $("vendingDescription").textContent = machine.kind === "squishy" ? "Squishies cost $7 and slimes cost $8. Select a slot and press E to play." : "Snacks and drinks cost $10 each. Every item restores 40% energy.";
   renderVendingCatalog(machine);
   $("vendingDisplay").textContent = "Select 1–" + catalog.length;
   $("vendingTray").textContent = "Pick up";
@@ -1496,7 +1496,7 @@ function dispensePurchase(machineIndex, index, storedSlot) {
     img.alt = product.name;
     $("vendingTray").append(img, document.createTextNode("Collected!"));
     $("vendingDisplay").textContent = `Stored in slot ${storedSlot + 1}`;
-    notice(`${product.name} stored in your inventory for $${vendingPrice(machine.kind)}.`);
+    notice(`${product.name} stored in your inventory for $${vendingPrice(machine.kind, index)}.`);
   }, DISPENSE_DELAY_MS);
 }
 $("vendingToggle").onclick = openVending;
@@ -1570,13 +1570,13 @@ function renderVendingCatalog(machine) {
   image.src = vendingProductImage(product, machine.kind);
   image.alt = product.name;
   const label = document.createElement("span");
-  label.textContent = `${i + 1} · ${product.name} · $${vendingPrice(machine.kind)}`;
+  label.textContent = `${i + 1} · ${product.name} · $${vendingPrice(machine.kind, i)}`;
   card.append(image, label);
   $("vendingGrid").append(card);
   const key = document.createElement("button");
   key.className = "vending-key";
   key.textContent = i + 1;
-  key.setAttribute("aria-label", `Buy ${product.name} for $${vendingPrice(machine.kind)}`);
+  key.setAttribute("aria-label", `Buy ${product.name} for $${vendingPrice(machine.kind, i)}`);
   key.onclick = () => useVending(i);
   $("vendingKeypad").append(key);
   }
