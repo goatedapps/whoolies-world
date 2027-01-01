@@ -28,6 +28,12 @@ export function advanceLane(lane, angle, distance) {
   return Math.max(0, Math.min(LAP, angle + distance / tangentLength));
 }
 
+export function startRaceOnMovement(race, progress, now, readyAt) {
+  if (race.motionStartedAt == null && progress > 0 && now >= readyAt)
+    race.motionStartedAt = now;
+  return race.motionStartedAt ?? null;
+}
+
 const opponents = [
   { name: "Alex (NPC)", skin: 2, hair: 0, shirt: 1, trackSpeed: 14.2, obstacleSpeed: 9.2 },
   { name: "Jamie (NPC)", skin: 0, hair: 3, shirt: 3, trackSpeed: 16.1, obstacleSpeed: 10.4 },

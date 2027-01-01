@@ -1167,6 +1167,12 @@ body {
   user-select: none;
 }
 .slime-canvas:active { cursor: grabbing; }
+.fridge-panel { width: min(430px, calc(100vw - 24px)); }
+.fridge-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.fridge-choice { min-width: 0; display: grid; justify-items: center; gap: 8px; padding: 12px 6px; border-radius: 12px; }
+.fridge-choice img { width: 100%; height: min(160px, 32dvh); object-fit: contain; }
+.fridge-choice span { text-align: center; font-weight: 700; }
+#fridgeStatus { min-height: 1.3em; margin-bottom: 0; }
 .vending-interface {
   display: grid;
   grid-template-columns: 1fr 112px;

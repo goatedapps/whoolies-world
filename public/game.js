@@ -40,7 +40,7 @@ import {
   isClimbing,
   courseInstruction,
 } from "./obstacles.js";
-import { LAP, lanePosition, advanceLane, createRaceNPCs, updateRaceNPCs } from "./race.js";
+import { LAP, lanePosition, advanceLane, createRaceNPCs, updateRaceNPCs, startRaceOnMovement } from "./race.js";
 import {
   CAMPUS_BOUNDS,
   MAX_ENERGY,
@@ -52,9 +52,12 @@ import {
   DORMS,
   constrainCampusMove,
   nearOwnBed,
+  nearbyDormFridge,
   nearVending,
   vendingIndex,
-  VENDING_PRODUCTS,
+  FOOD_PRODUCTS,
+  FRIDGE_PRODUCTS,
+  isDrinkProduct,
   VENDING,
   SQUISHY_PRODUCTS,
   vendingProducts,
@@ -81,6 +84,7 @@ import {
   hasCard,
   freeSlot,
   buyItem,
+  collectFridgeDrink,
   vendingPrice,
   refreshAllowance,
   DAILY_CARRYOVER_PERCENT,
@@ -173,7 +177,7 @@ function renderInventory() {
   bar.replaceChildren();
   for (const [index, item] of inventory.slots.entries()) {
     const slot = document.createElement("button");
-    const product = item?.kind === "squishy" ? SQUISHY_PRODUCTS[item.product] : item?.kind === "food" ? VENDING_PRODUCTS[item.product] : null;
+    const product = item?.kind === "squishy" ? SQUISHY_PRODUCTS[item.product] : item?.kind === "food" ? FOOD_PRODUCTS[item.product] : null;
     slot.className = `inventory-slot${inventory.selected === index ? " selected" : ""}`;
     slot.setAttribute(
       "aria-label",
@@ -206,7 +210,7 @@ function renderInventory() {
         : "Equip"
       : item?.kind === "card"
         ? "Drop card"
-        : item?.kind === "squishy" ? productAction(item) : item?.product < 3
+        : item?.kind === "squishy" ? productAction(item) : isDrinkProduct(item?.product)
           ? "Drink"
           : "Eat";
 }
@@ -402,6 +406,7 @@ let cameraYaw = 1.05,
   lastScore = "";
 const visualPlayer = { ...player };
 let changingServe = false;
+let pendingRaceStart = null;
 let restSession = null;
 let ignoreMouseUntil = 0;
 const location = () =>
@@ -421,6 +426,7 @@ const panels = [
   "difficulty",
   "vending",
   "slimePanel",
+  "fridgePanel",
   "petPanel",
   "vehiclePanel",
 ];
@@ -477,6 +483,8 @@ function connect() {
   socket.addEventListener("close", () => {
     connected = false;
     pendingPurchase = null;
+    fridgePending = null;
+    rollbackRaceStart();
     if (room) {
       if (race?.id) cancelRace();
       room = null;
@@ -494,10 +502,12 @@ function connect() {
   socket.addEventListener("message", (event) => {
     const data = JSON.parse(event.data);
     if (data.type === "hello") clientId = data.id;
-    if (data.type === "error") { shipPending = false; notice(data.message); }
+    if (data.type === "error") { shipPending = false; rollbackRaceStart(); notice(data.message); }
     if (data.type === "left") {
+      rollbackRaceStart();
       if (race?.id) cancelRace();
       pendingPurchase = null;
+      fridgePending = null;
       room = null;
       passengerOf = null; passengerVehicle = null; shipPending = false;
       if (ride?.shared) ride = null;
@@ -518,6 +528,16 @@ function connect() {
       }
       if (data.problem) notice(data.problem);
       else dispensePurchase(purchase.machineIndex, purchase.index, data.slot);
+    }
+    if (data.type === "fridgeResult" && fridgePending !== null) {
+      const index = fridgePending;
+      fridgePending = null;
+      if (data.inventory) {
+        inventory = normalizeInventory(data.inventory);
+        player.inventory = inventory;
+        saveInventory();
+      }
+      finishFridgeDrink(index, data.problem, data.slot);
     }
     if (data.type === "state") {
       const newRoom = !room || room.code !== data.code;
@@ -595,6 +615,10 @@ function connect() {
             data.race.lanes[clientId],
             data.race.kind,
           );
+      }
+      if (data.race?.motionStartedAt != null && race?.id === data.race.id && !race.motionConfirmed) {
+        race.motionStartedAt = performance.now() - Math.max(0, Date.now() - data.race.motionStartedAt);
+        race.motionConfirmed = true;
       }
       if (previousRace && !data.race) cancelRace();
       if (self.resting && !restSession) forcedRest();
@@ -1445,6 +1469,7 @@ function updateRest(now) {
 }
 let vendingBusy = false,
   pendingPurchase = null,
+  fridgePending = null,
   lastVendingNear = -1;
 function openVending() {
   if (activeMatch() || (race && !race.finished) || restSession)
@@ -1502,6 +1527,46 @@ function dispensePurchase(machineIndex, index, storedSlot) {
 $("vendingToggle").onclick = openVending;
 $("closeVending").onclick = closePanels;
 $("closeSlime").onclick = closePanels;
+$("closeFridge").onclick = closePanels;
+function openFridge() {
+  if (activeMatch() || restSession || (race && !race.finished) || vehicleKind || ride || passengerOf || player.cartwheel != null) return false;
+  const dorm = nearbyDormFridge(player.x, player.z);
+  if (!dorm) return false;
+  $("fridgeTitle").textContent = `Dorm ${dorm.index + 1} fridge`;
+  $("fridgeStatus").textContent = "";
+  openPanel("fridgePanel");
+  return true;
+}
+function finishFridgeDrink(index, problem, slot) {
+  const message = problem || `${FRIDGE_PRODUCTS[index].name} stored in slot ${slot + 1}.`;
+  $("fridgeStatus").textContent = message;
+  notice(message);
+}
+function takeFridgeDrink(index) {
+  if (fridgePending !== null || !nearbyDormFridge(player.x, player.z) || activeMatch() || restSession || (race && !race.finished)) return;
+  if (room) {
+    if (!connected || socket.readyState !== WebSocket.OPEN) return notice("Multiplayer server is connecting. Try again shortly.");
+    fridgePending = index;
+    send("fridgeDrink", { product: index });
+    return;
+  }
+  const slot = freeSlot(inventory);
+  const problem = collectFridgeDrink(inventory, index);
+  if (!problem) saveInventory();
+  finishFridgeDrink(index, problem, slot);
+}
+for (const [index, product] of FRIDGE_PRODUCTS.entries()) {
+  const button = document.createElement("button");
+  button.className = "secondary fridge-choice";
+  const image = document.createElement("img");
+  image.src = vendingProductImage(product, "food");
+  image.alt = product.name;
+  const name = document.createElement("span");
+  name.textContent = product.name;
+  button.append(image, name);
+  button.onclick = () => takeFridgeDrink(index);
+  $("fridgeChoices").append(button);
+}
 function chooseInventorySlot(index) {
   selectSlot(inventory, index);
   saveInventory();
@@ -1525,7 +1590,7 @@ function consumeSelected() {
     saveStamina();
   }
   notice(
-    `${product < 3 ? "Drinking" : "Eating"} ${VENDING_PRODUCTS[product].name}…`,
+    `${isDrinkProduct(product) ? "Drinking" : "Eating"} ${FOOD_PRODUCTS[product].name}…`,
   );
 }
 function placeCard() {
@@ -1607,6 +1672,7 @@ function interact() {
     if (driver) { send("passengerJoin", { driver: driver.id }); return; }
   }
   if (activeMatch()) return doHit();
+  if (openFridge()) return;
   if (vehicleKind === "ship") { mountVehicle(null); return; }
   if (inventory.slots[inventory.selected]?.kind === "food")
     return consumeSelected();
@@ -2137,8 +2203,21 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+const fridgeRay = new T.Raycaster();
+function clickFridge(event) {
+  const dorm = nearbyDormFridge(player.x, player.z);
+  if (!dorm || event.button !== 0) return false;
+  const bounds = canvas.getBoundingClientRect();
+  const point = document.pointerLockElement === canvas
+    ? new T.Vector2(0, 0)
+    : new T.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1);
+  fridgeRay.setFromCamera(point, camera);
+  if (!fridgeRay.intersectObject(world.fridges[dorm.index], true).length) return false;
+  return openFridge();
+}
 canvas.addEventListener("pointerdown", (event) => {
   if (panelOpen()) return;
+  if (clickFridge(event)) { event.preventDefault(); return; }
   if (event.pointerType === "touch") {
     startMobileTouch(event);
     return;
@@ -2231,6 +2310,7 @@ const marker = new T.Mesh(
 scene.add(marker);
 marker.visible = false;
 function startRace(kind = "track") {
+  if (pendingRaceStart) return;
   leavePassenger();
   if (ride) exitRide();
   mountVehicle(null);
@@ -2241,12 +2321,29 @@ function startRace(kind = "track") {
   if (room) {
     if (room.host !== clientId)
       return notice("Ask the room host to start a race.");
+    if (room.players.some(p => p.resting)) return notice("All players must be awake before racing.");
+    if (!connected || socket.readyState !== WebSocket.OPEN) return notice("Multiplayer server is connecting. Try again shortly.");
+    const lane = room.players.filter(p => !p.npc).findIndex(p => p.id === clientId);
+    if (lane < 0) return;
+    pendingRaceStart = { x: player.x, z: player.z, yaw: player.yaw };
+    const start = kind === "obstacle" ? coursePosition(lane, 0) : lanePosition(lane, 0);
+    closePanels();
+    teleport(start.x, start.z, start.yaw);
+    updateCamera(0);
     send("raceStart", { kind });
     return;
   }
   beginRace(3000, null, 0, kind);
 }
+function rollbackRaceStart() {
+  if (!pendingRaceStart) return;
+  const origin = pendingRaceStart;
+  pendingRaceStart = null;
+  teleport(origin.x, origin.z, origin.yaw);
+  updateCamera(0);
+}
 function beginRace(countdown, id = null, lane = 0, kind = "track") {
+  pendingRaceStart = null;
   clearRaceNPCs();
   mountVehicle(null); passengerOf = null; passengerVehicle = null;
   closePanels();
@@ -2254,6 +2351,7 @@ function beginRace(countdown, id = null, lane = 0, kind = "track") {
   const start =
     kind === "obstacle" ? coursePosition(lane, 0) : lanePosition(lane, 0);
   teleport(start.x, start.z, start.yaw);
+  updateCamera(0);
   race = {
     id,
     lane,
@@ -2264,6 +2362,8 @@ function beginRace(countdown, id = null, lane = 0, kind = "track") {
     npcs: id ? [] : createRaceNPCs(kind, lane),
     results: [],
     start: performance.now() + Math.max(0, countdown),
+    waitForPlayer: !id || Boolean(room?.race?.npcs?.length),
+    motionStartedAt: null,
   };
   $("raceTitle").textContent =
     kind === "obstacle" ? "Obstacle challenge" : "Track lap";
@@ -2327,13 +2427,20 @@ function recordSoloRaceResult(elapsed) {
 }
 function updateRace(now, dt) {
   if (!race) return;
-  const elapsed = (now - race.start) / 1000;
-  if (!race.id && updateRaceNPCs(race.kind, race.npcs, race.results, dt, elapsed)) renderRaceResults(race.results);
-  if (race.finished) return;
-  if (elapsed < 0) {
-    $("raceTime").textContent = Math.ceil(-elapsed);
+  const countdown = (now - race.start) / 1000;
+  if (countdown < 0) {
+    $("raceTime").textContent = Math.ceil(-countdown);
     return;
   }
+  const start = race.waitForPlayer ? startRaceOnMovement(race, race.kind === "obstacle" ? race.distance : race.angle, now, race.start) : race.start;
+  if (start == null) {
+    $("raceTime").textContent = "0.00";
+    $("raceProgress").textContent = `Lane ${race.lane + 1} · Move forward to start!`;
+    return;
+  }
+  const elapsed = (now - start) / 1000;
+  if (!race.id && updateRaceNPCs(race.kind, race.npcs, race.results, dt, elapsed)) renderRaceResults(race.results);
+  if (race.finished) return;
   $("raceTime").textContent = elapsed.toFixed(2);
   if (!race.started) {
     race.started = true;
@@ -2393,7 +2500,7 @@ let lastEnergySave = 0;
 function movement(dt) {
   if (stamina.remaining <= 0) exhausted = true;
   if (stamina.remaining >= ENERGY_RECOVERY) exhausted = false;
-  if (restSession) return;
+  if (restSession || pendingRaceStart) return;
   if (passengerOf && room) {
     const driver = room.players.find(p => p.id === passengerOf);
     if (driver) Object.assign(player, vehicleSeatPose(driver, 1), { sitting: seatedVehicle(driver.vehicle) });
@@ -2655,6 +2762,7 @@ function updateHud(match) {
   show("interactToggle", !restSession);
   const nearbyVending = vendingIndex(player.x, player.z);
   if (nearbyVending < 0 && !$("vending").hidden) closePanels();
+  if (!nearbyDormFridge(player.x, player.z) && !$("fridgePanel").hidden) closePanels();
   show("scoreboard", Boolean(match));
   show("smashButton", Boolean(match));
   const charge = match?.hitCounts?.[player.id] || 0;
@@ -2699,6 +2807,8 @@ function updateHud(match) {
     hint = touchDevice ? "Move to the shuttle · Tap Hit" : "Move to the shuttle · Left-click to hit";
   else if (nearOwnBed(player.x, player.z, player.dorm))
     hint = "Press E to rest in your bed";
+  else if (nearbyDormFridge(player.x, player.z))
+    hint = "Click or tap the fridge · E to open";
   else if (nearVending(player.x, player.z))
     hint = VENDING[vendingIndex(player.x, player.z)]?.kind === "squishy" ? "Press E to shop for squishies" : "Press E for a snack or drink · +40% energy";
   else if (Math.hypot(player.x - coachKai.x, player.z - coachKai.z) < 7)
@@ -2822,7 +2932,7 @@ function animate(now) {
 
     credit(solo, player.team);
   }
-  if (room && !shipPending && now - lastSend > 45) {
+  if (room && !shipPending && !pendingRaceStart && now - lastSend > 45) {
     send("move", {
       x: player.x,
       y: player.y,

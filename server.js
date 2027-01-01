@@ -26,11 +26,12 @@ import {
   advanceCourse,
   isClimbing,
 } from "./public/obstacles.js";
-import { LAP, lanePosition, createRaceNPCs, updateRaceNPCs } from "./public/race.js";
+import { LAP, lanePosition, createRaceNPCs, updateRaceNPCs, startRaceOnMovement } from "./public/race.js";
 import { PET_BREEDS, PET_COLORS } from "./public/pets.js";
 import {
   normalizeInventory,
   buyItem,
+  collectFridgeDrink,
   freeSlot,
   refreshAllowance,
   takeFood,
@@ -50,6 +51,7 @@ import {
   movementEnergy,
   DORMS,
   nearOwnBed,
+  nearbyDormFridge,
   nearVending,
   vendingIndex,
   VENDING,
@@ -354,6 +356,15 @@ wss.on("connection", (ws) => {
       const problem = buyItem(player.inventory, m.product, machine?.kind);
       send(ws, { type: "purchaseResult", problem, slot, inventory: player.inventory });
     }
+    if (m.type === "fridgeDrink") {
+      if (room.match || player.resting || racing || player.vehicle || player.passengerOf || player.ride)
+        return send(ws, { type: "fridgeResult", problem: "Finish your current activity first." });
+      if (!nearbyDormFridge(player.x, player.z))
+        return send(ws, { type: "fridgeResult", problem: "Move closer to a dorm fridge first." });
+      const slot = freeSlot(player.inventory);
+      const problem = collectFridgeDrink(player.inventory, m.product);
+      send(ws, { type: "fridgeResult", problem, slot, inventory: player.inventory });
+    }
     if (m.type === "consume" && !room.match && !player.resting && !racing) {
       if (player.eatingUntil > Date.now())
         return error("Finish your snack or drink first.");
@@ -583,6 +594,7 @@ wss.on("connection", (ws) => {
             return;
           }
           room.race.progress[player.id] = distance;
+          if (room.race.npcs?.length) startRaceOnMovement(room.race, distance, now, room.race.startsAt);
           const p = coursePosition(lane, distance);
           Object.assign(player, p, {
             y: p.groundY + jump,
@@ -597,6 +609,7 @@ wss.on("connection", (ws) => {
               ? clamp(m.raceAngle, 0, LAP)
               : 0;
           Object.assign(player, lanePosition(lane, angle), { y: 0 });
+          if (room.race.npcs?.length) startRaceOnMovement(room.race, angle, now, room.race.startsAt);
         }
         drainEnergy(
           room,
@@ -790,9 +803,14 @@ wss.on("connection", (ws) => {
             : 0,
         );
     }
-    if (m.type === "raceStart" && room.host === ws.id && !room.match) {
+    if (m.type === "raceStart") {
+      if (room.host !== ws.id || (room.match && room.match.phase !== "finished")) return error("Finish the match before starting a race.");
       if (roster(room).some((p) => p.resting))
         return error("All players must be awake before racing.");
+      if (room.match?.phase === "finished") {
+        room.match = null;
+        for (const p of room.players.values()) if (p.autoNPC) room.players.delete(p.id);
+      }
       const kind = m.kind === "obstacle" ? "obstacle" : "track";
       const humans = [...room.players.values()].filter(p => !p.npc);
       room.race = {
@@ -800,6 +818,7 @@ wss.on("connection", (ws) => {
         progress: {},
         id: randomBytes(6).toString("hex"),
         startsAt: Date.now() + 4000,
+        motionStartedAt: null,
         results: [],
         npcs: humans.length === 1 ? createRaceNPCs(kind) : [],
         lanes: Object.fromEntries(
@@ -812,7 +831,7 @@ wss.on("connection", (ws) => {
       room.shipDriver = null;
       for (const [id, lane] of Object.entries(room.race.lanes)) {
         const p = room.players.get(id);
-        Object.assign(p, { sharedRide: false, ride: null, sitting: false, vehicle: null, passengerOf: null, passengerVehicle: null });
+        Object.assign(p, { sharedRide: false, ride: null, sitting: false, vehicle: null, passengerOf: null, passengerVehicle: null, climbing: false, raceJump: 0 });
         Object.assign(
           p,
           kind === "obstacle" ? coursePosition(lane, 0) : lanePosition(lane, 0),
@@ -848,7 +867,7 @@ wss.on("connection", (ws) => {
     ) {
       const time = Math.max(
         0,
-        Math.min(999, (Date.now() - room.race.startsAt) / 1000),
+        Math.min(999, (Date.now() - (room.race.motionStartedAt ?? room.race.startsAt)) / 1000),
       );
       room.race.results.push({ id: player.id, name: player.avatar.name, time });
       room.race.results.sort((a, b) => a.time - b.time);
@@ -906,7 +925,7 @@ setInterval(() => {
       );
       settleMatch(room);
     }
-    if (room.race?.npcs?.length) updateRaceNPCs(room.race.kind, room.race.npcs, room.race.results, 0.05, (Date.now() - room.race.startsAt) / 1000);
+    if (room.race?.npcs?.length && room.race.motionStartedAt != null) updateRaceNPCs(room.race.kind, room.race.npcs, room.race.results, 0.05, (Date.now() - room.race.motionStartedAt) / 1000);
     broadcast(room);
   }
 }, 50).unref();

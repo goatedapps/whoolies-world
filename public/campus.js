@@ -45,10 +45,18 @@ export const petBedPosition = (dorm) => ({
   x: dorm.bedX + 2.75,
   z: dorm.bedZ - 0.8,
 });
+export const DORM_FRIDGE_SIZE = { width: 1.6, depth: 2.05 };
+export const dormFridgePosition = (dorm) => ({ x: dorm.x + 6.55, z: dorm.z - 2.6 });
+export function nearbyDormFridge(x, z) {
+  return DORMS.find(dorm => {
+    const fridge = dormFridgePosition(dorm);
+    return x < fridge.x && x > dorm.x - 7.7 && Math.hypot(x - fridge.x, z - fridge.z) < 3.4;
+  });
+}
 export const VENDING_PRODUCTS = [
-  { name: "Water", asset: "water" },
-  { name: "Sports drink", asset: "sports-drink" },
-  { name: "Orange juice", asset: "orange-juice" },
+  { name: "Water", asset: "water", drink: true },
+  { name: "Sports drink", asset: "sports-drink", drink: true },
+  { name: "Orange juice", asset: "orange-juice", drink: true },
   { name: "Potato chips", asset: "chips" },
   { name: "Trail mix", asset: "trail-mix" },
   { name: "Granola bar", asset: "granola" },
@@ -56,6 +64,12 @@ export const VENDING_PRODUCTS = [
   { name: "Chocolate", asset: "chocolate" },
   { name: "Protein bar", asset: "protein" },
 ];
+export const FRIDGE_PRODUCTS = [
+  { name: "Strawberry milk", asset: "strawberry-milk", drink: true, imageExtension: "png", color: "#eda1b5" },
+  { name: "Blue raspberry drink", asset: "blue-raspberry", drink: true, imageExtension: "png", color: "#48c5e4" },
+];
+export const FOOD_PRODUCTS = [...VENDING_PRODUCTS, ...FRIDGE_PRODUCTS];
+export const isDrinkProduct = (index) => Boolean(FOOD_PRODUCTS[index]?.drink);
 export const SQUISHY_PRODUCTS = [
   { name: "Pink seal", asset: "pink-seal", color: "#edb4cb" },
   { name: "Glitter ball", asset: "glitter-ball", color: "#7643bf" },
@@ -71,11 +85,11 @@ export function vendingProducts(machine) {
   return machine?.kind === "squishy" ? SQUISHY_PRODUCTS : VENDING_PRODUCTS;
 }
 export function vendingProductImage(product, kind) {
-  return kind === "squishy" ? "./squishies/" + product.asset + ".png" : "./products/" + product.asset + ".jpg";
+  return kind === "squishy" ? "./squishies/" + product.asset + ".png" : "./products/" + product.asset + "." + (product.imageExtension || "jpg");
 }
 export function beginConsumption(player, index, now = Date.now()) {
   player.eatingProduct =
-    Number.isInteger(index) && VENDING_PRODUCTS[index] ? index : 0;
+    Number.isInteger(index) && FOOD_PRODUCTS[index] ? index : 0;
   player.eatingStart = now;
   player.eatingUntil = player.eatingStart + EATING_DURATION_MS;
   player.carryingPet = false;
@@ -168,6 +182,8 @@ for (const side of [-1, 1]) {
   solid(-43 + side * 24, -67.9, 1.25, 1.05);
 }
 for (const dorm of DORMS) {
+  const fridge = dormFridgePosition(dorm);
+  solid(fridge.x, fridge.z, DORM_FRIDGE_SIZE.width, DORM_FRIDGE_SIZE.depth);
   solid(dorm.bedX, dorm.bedZ, 2.7, 4.7);
   solid(dorm.x, dorm.z + 8.65, 2.6, 1.32);
   solid(dorm.bedX + 2.75, dorm.bedZ - 0.8, 2.15, 1.65);

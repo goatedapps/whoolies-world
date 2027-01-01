@@ -1,3 +1,5 @@
+import { isDrinkProduct } from "./campus.js";
+
 const CLIPS = {
   hit: "./audio/racket-hit.wav",
   win: "./audio/nice-shot.wav",
@@ -24,6 +26,42 @@ const preferences = () => {
     return { effects: true, music: true };
   }
 };
+
+export function prepareSlimeClip(context, buffer) {
+  const maximumLength = Math.min(buffer.length, Math.round(buffer.sampleRate * 1.1));
+  const probeLength = Math.min(maximumLength, Math.round(buffer.sampleRate * 0.6));
+  const block = Math.max(1, Math.round(buffer.sampleRate * 0.05));
+  const energies = new Float64Array(Math.ceil(buffer.length / block));
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const samples = buffer.getChannelData(channel);
+    for (let i = 0; i < samples.length; i += 8) energies[Math.floor(i / block)] += samples[i] * samples[i];
+  }
+  const window = Math.max(1, Math.ceil(probeLength / block));
+  let energy = 0, bestEnergy = -1, bestBlock = 0;
+  for (let i = 0; i < energies.length; i++) {
+    energy += energies[i];
+    if (i >= window) energy -= energies[i - window];
+    if (i >= window - 1 && energy > bestEnergy) {
+      bestEnergy = energy;
+      bestBlock = i - window + 1;
+    }
+  }
+  const start = Math.min(bestBlock * block, buffer.length - probeLength);
+  const length = Math.min(maximumLength, buffer.length - start);
+  const result = context.createBuffer(buffer.numberOfChannels, length, buffer.sampleRate);
+  let peak = 0;
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const input = buffer.getChannelData(channel).subarray(start, start + length);
+    result.getChannelData(channel).set(input);
+    for (const sample of input) peak = Math.max(peak, Math.abs(sample));
+  }
+  const boost = peak > 0 ? Math.min(16, 0.91 / peak) : 1;
+  for (let channel = 0; channel < result.numberOfChannels; channel++) {
+    const samples = result.getChannelData(channel);
+    for (let i = 0; i < samples.length; i++) samples[i] *= boost;
+  }
+  return result;
+}
 
 export function createGameAudio(effectsButton, musicButton) {
   const settings = preferences();
@@ -73,7 +111,7 @@ export function createGameAudio(effectsButton, musicButton) {
           const buffer = await context.decodeAudioData(
             await response.arrayBuffer(),
           );
-          buffers.set(name, buffer);
+          buffers.set(name, name === "slimeStretch" || name === "slimeCrackle" ? prepareSlimeClip(context, buffer) : buffer);
         }),
       );
     }
@@ -126,8 +164,9 @@ export function createGameAudio(effectsButton, musicButton) {
       if (duration <= 0) return;
       const start = context.currentTime;
       const fade = Math.min(.12, duration / 2);
-      gain.gain.setValueAtTime(.65, start);
-      gain.gain.setValueAtTime(.65, start + duration - fade);
+      const volume = name === "slimeCrackle" ? 1.34 : name === "slimeStretch" ? 1.28 : 0.65;
+      gain.gain.setValueAtTime(volume, start);
+      gain.gain.setValueAtTime(volume, start + duration - fade);
       gain.gain.linearRampToValueAtTime(0, start + duration);
       source.start(start, 0, duration);
     } else source.start();
@@ -194,7 +233,7 @@ export function createGameAudio(effectsButton, musicButton) {
       if (!settings.effects) return;
       await unlock();
       const remaining = (until - Date.now()) / 1000;
-      if (remaining > 0) play(product < 3 ? "drink" : "eat", remaining);
+      if (remaining > 0) play(isDrinkProduct(product) ? "drink" : "eat", remaining);
     },
     observe(match, team, playerId) {
       if (!match) {

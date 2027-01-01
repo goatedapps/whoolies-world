@@ -8,8 +8,9 @@ function fitImage(image, width, height) {
 export function createSlimeStudio(canvas, title, instructions, resetButton, audio) {
   const context = canvas.getContext("2d");
   const images = new Map();
-  let product = null, pointer = null, layout = null, pressed = false;
+  let product = null, pointer = null, layout = null, pressed = false, removed = false;
   let stretch = { x: 0, y: 0 }, cracks = [], lastSound = -Infinity;
+  let poke = null, pokeTimer;
 
   function imageFor(asset) {
     if (!images.has(asset)) {
@@ -35,18 +36,18 @@ export function createSlimeStudio(canvas, title, instructions, resetButton, audi
 
   function drawElastic(blob, anchor, width, height, dx, dy) {
     const distance = Math.hypot(dx, dy);
-    if (distance < 3 && !pressed) return;
     if (!blob.complete || !blob.naturalWidth) return;
     context.save();
     context.translate(anchor.x, anchor.y);
     if (distance < 3) {
-      const squashed = height * 0.66;
-      context.drawImage(blob, -width * 0.58, -squashed / 2, width * 1.16, squashed);
+      const squashed = pressed ? height * 0.78 : height;
+      const expanded = pressed ? width * 1.11 : width;
+      context.drawImage(blob, -expanded / 2, -squashed / 2, expanded, squashed);
     } else {
       context.rotate(Math.atan2(dy, dx));
       const start = -width * 0.47;
-      const length = distance + width * 0.72;
-      const thinning = limit(distance / width, 0.12, 0.75);
+      const length = distance * 1.25 + width * 0.72;
+      const thinning = limit(distance / width, 0.12, 0.82);
       const slices = 64;
       for (let i = 0; i < slices; i++) {
         const t = (i + 0.5) / slices;
@@ -64,24 +65,36 @@ export function createSlimeStudio(canvas, title, instructions, resetButton, audi
     context.rect(rect.x + rect.w * 0.07, rect.y + rect.h * 0.05, rect.w * 0.86, rect.h * 0.90);
     context.clip();
     for (const crack of cracks) {
-      const x = rect.x + crack.x * rect.w, y = rect.y + crack.y * rect.h;
-      const radius = Math.min(rect.w, rect.h) * crack.radius;
-      for (const path of crack.paths) {
+      for (const [index, path] of crack.paths.entries()) {
         context.beginPath();
-        context.moveTo(x, y);
-        for (const point of path) context.lineTo(x + point.x * radius, y + point.y * radius);
-        context.lineWidth = 1.6;
-        context.strokeStyle = "#6747579c";
+        context.moveTo(rect.x + path[0].x * rect.w, rect.y + path[0].y * rect.h);
+        for (const point of path.slice(1)) context.lineTo(rect.x + point.x * rect.w, rect.y + point.y * rect.h);
+        context.lineJoin = "miter";
+        const width = Math.max(2.5, rect.w * (index < 2 ? 0.021 : 0.011));
+        context.lineWidth = width + 2;
+        context.strokeStyle = "#fff1ece7";
         context.stroke();
-        context.lineWidth = 0.7;
-        context.strokeStyle = "#fff3f1e6";
+        context.lineWidth = width;
+        context.strokeStyle = "#5a374cb5";
         context.stroke();
       }
-      context.beginPath();
-      context.ellipse(x, y, radius * 0.15, radius * 0.11, 0.6, 0, Math.PI * 2);
-      context.fillStyle = "#fff8f1a8";
-      context.fill();
     }
+    context.restore();
+  }
+
+  function drawPoke(width, height) {
+    if (!poke) return;
+    const x = poke.x * width, y = poke.y * height;
+    const radius = Math.max(12, Math.min(width, height) * 0.088);
+    const dimple = context.createRadialGradient(x, y, 0, x, y, radius);
+    dimple.addColorStop(0, "#58396075");
+    dimple.addColorStop(0.48, "#65476d45");
+    dimple.addColorStop(0.78, "#fff4ff65");
+    dimple.addColorStop(1, "#fff4ff00");
+    context.save();
+    context.globalCompositeOperation = "source-atop";
+    context.fillStyle = dimple;
+    context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
     context.restore();
   }
 
@@ -110,17 +123,24 @@ export function createSlimeStudio(canvas, title, instructions, resetButton, audi
     }
     const size = fitImage(image, width * 0.63, height * 0.82);
     const rect = { x: (width - size.w) / 2, y: height * 0.93 - size.h, ...size };
-    const anchor = { x: width / 2, y: rect.y + rect.h * 0.32 };
-    const blobWidth = rect.w * 0.93, blobHeight = rect.h * 0.43;
+    const anchor = { x: width / 2, y: removed ? height * 0.5 : rect.y + rect.h * 0.32 };
+    const blobWidth = removed ? Math.min(width * 0.57, height * 1.08) : rect.w * 0.93;
+    const blobHeight = removed ? Math.min(width * 0.32, height * 0.47) : rect.h * 0.43;
     layout = { rect, width, height, anchor, blobWidth, blobHeight };
-    shadow(width / 2, rect.y + rect.h, rect.w * 1.10, rect.h * 0.14);
     const blob = imageFor("milk-cookies-blob");
     const dx = stretch.x * width, dy = stretch.y * height;
-    if ((pressed || Math.hypot(dx, dy) >= 3) && blob.complete && blob.naturalWidth) {
+    if (removed && blob.complete && blob.naturalWidth) {
+      drawElastic(blob, anchor, blobWidth, blobHeight, dx, dy);
+    } else if (pressed && blob.complete && blob.naturalWidth) {
+      shadow(width / 2, rect.y + rect.h, rect.w * 1.10, rect.h * 0.14);
       const rim = 0.49;
       context.drawImage(image, 0, image.naturalHeight * rim, image.naturalWidth, image.naturalHeight * (1 - rim), rect.x, rect.y + rect.h * rim, rect.w, rect.h * (1 - rim));
       drawElastic(blob, anchor, blobWidth, blobHeight, dx, dy);
-    } else context.drawImage(image, rect.x, rect.y, rect.w, rect.h);
+    } else {
+      shadow(width / 2, rect.y + rect.h, rect.w * 1.10, rect.h * 0.14);
+      context.drawImage(image, rect.x, rect.y, rect.w, rect.h);
+    }
+    drawPoke(width, height);
   }
 
   function position(event) {
@@ -140,15 +160,23 @@ export function createSlimeStudio(canvas, title, instructions, resetButton, audi
 
   function addCrack(point) {
     const { rect } = layout;
-    const paths = Array.from({ length: 4 + Math.floor(Math.random() * 3) }, (_, i) => {
-      const angle = i * Math.PI / 3 + Math.random() * 0.8;
-      return [0.35, 0.65, 1].map((length, index) => {
-        const turn = angle + (index - 1) * (Math.random() - 0.5) * 0.6;
-        return { x: Math.cos(turn) * length, y: Math.sin(turn) * length };
-      });
-    });
-    cracks.push({ x: (point.x - rect.x) / rect.w, y: (point.y - rect.y) / rect.h, radius: 0.075 + Math.random() * 0.075, paths });
-    if (cracks.length > 120) cracks.shift();
+    const origin = { x: limit((point.x - rect.x) / rect.w, 0.09, 0.91), y: limit((point.y - rect.y) / rect.h, 0.07, 0.93) };
+    const angle = Math.random() * Math.PI;
+    function fracture(direction, reach) {
+      const dx = Math.cos(direction) / rect.w, dy = Math.sin(direction) / rect.h;
+      const edgeX = dx > 0 ? (0.93 - origin.x) / dx : (0.07 - origin.x) / dx;
+      const edgeY = dy > 0 ? (0.95 - origin.y) / dy : (0.05 - origin.y) / dy;
+      const distance = Math.min(Math.abs(edgeX), Math.abs(edgeY)) * reach;
+      const path = [origin];
+      for (let i = 1; i <= 7; i++) {
+        const progress = i / 7;
+        const jagged = i === 7 ? 0 : (Math.random() - 0.5) * 14;
+        path.push({ x: origin.x + dx * distance * progress - Math.sin(direction) * jagged / rect.w, y: origin.y + dy * distance * progress + Math.cos(direction) * jagged / rect.h });
+      }
+      return path;
+    }
+    cracks.push({ paths: [fracture(angle, 1), fracture(angle + Math.PI, 1), fracture(angle + 1.0, 0.6), fracture(angle - 1.2, 0.72)] });
+    if (cracks.length > 16) cracks.shift();
   }
 
   function sound(duration, interval) {
@@ -160,7 +188,8 @@ export function createSlimeStudio(canvas, title, instructions, resetButton, audi
 
   function finish(event) {
     if (!pointer || pointer.id !== event.pointerId) return;
-    if (pointer.moved) audio.stopSlime();
+    if (pointer.moved) { audio.stopSlime(); poke = null; }
+    else if (poke) pokeTimer = setTimeout(() => { poke = null; draw(); }, 220);
     pointer = null;
     pressed = false;
     draw();
@@ -170,8 +199,11 @@ export function createSlimeStudio(canvas, title, instructions, resetButton, audi
     if (pointer && canvas.hasPointerCapture(pointer.id)) canvas.releasePointerCapture(pointer.id);
     pointer = null;
     pressed = false;
+    removed = false;
     stretch = { x: 0, y: 0 };
     cracks = [];
+    poke = null;
+    clearTimeout(pokeTimer);
     lastSound = -Infinity;
     audio.stopSlime();
     draw();
@@ -185,9 +217,11 @@ export function createSlimeStudio(canvas, title, instructions, resetButton, audi
     canvas.setPointerCapture(event.pointerId);
     pointer = { id: event.pointerId, start: point, last: point, stretch: { ...stretch }, moved: false };
     pressed = true;
+    clearTimeout(pokeTimer);
     lastSound = -Infinity;
     if (product.slime === "crackle") addCrack(point);
-    sound(product.slime === "crackle" ? 0.36 : 0.28, 0);
+    else poke = { x: point.x / layout.width, y: point.y / layout.height };
+    sound(product.slime === "crackle" ? 0.75 : 0.68, 0);
     draw();
   });
   canvas.addEventListener("pointermove", event => {
@@ -197,15 +231,15 @@ export function createSlimeStudio(canvas, title, instructions, resetButton, audi
     if (Math.hypot(dx, dy) < 5 && !pointer.moved) return;
     pointer.moved = true;
     if (product.slime === "stretch") {
-      const { width, height, anchor, blobHeight } = layout;
-      const endX = limit(anchor.x + pointer.stretch.x * width + dx, 15, width - 15);
-      const endY = limit(anchor.y + pointer.stretch.y * height + dy, blobHeight * 0.18, height - blobHeight * 0.18);
-      stretch = { x: (endX - anchor.x) / width, y: (endY - anchor.y) / height };
-      sound(0.42, 300);
-    } else if (hitsSlime(point) && Math.hypot(point.x - pointer.last.x, point.y - pointer.last.y) > 19) {
+      const { width, height } = layout;
+      removed = true;
+      poke = null;
+      stretch = { x: limit(pointer.stretch.x + dx / width * 1.3, -0.48, 0.48), y: limit(pointer.stretch.y + dy / height * 1.3, -0.45, 0.45) };
+      sound(0.9, 710);
+    } else if (hitsSlime(point) && Math.hypot(point.x - pointer.last.x, point.y - pointer.last.y) > 48) {
       addCrack(point);
       pointer.last = point;
-      sound(0.32, 210);
+      sound(0.62, 500);
     }
     draw();
   });
@@ -218,7 +252,7 @@ export function createSlimeStudio(canvas, title, instructions, resetButton, audi
     open(nextProduct) {
       product = nextProduct;
       title.textContent = product.name;
-      instructions.textContent = product.slime === "stretch" ? "Press to squish. Drag the slime out of the jar to stretch it." : "Press or drag across the crunchy surface to crack it.";
+      instructions.textContent = product.slime === "stretch" ? "Click or tap to poke. Drag to remove the jar and stretch the slime." : "Press or drag across the crunchy surface to create large cracks.";
       layout = null;
       reset();
       imageFor(product.asset);

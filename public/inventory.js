@@ -1,4 +1,4 @@
-import { VENDING_PRODUCTS, SQUISHY_PRODUCTS } from "./campus.js";
+import { VENDING_PRODUCTS, SQUISHY_PRODUCTS, FOOD_PRODUCTS, FRIDGE_PRODUCTS } from "./campus.js";
 
 export const SLOT_COUNT = 5;
 export const DAILY_ALLOWANCE = 100;
@@ -43,7 +43,7 @@ export function normalizeInventory(data, day = allowanceDay()) {
     } else if (
       (item?.kind === "food" || item?.kind === "squishy") &&
       Number.isInteger(item.product) &&
-      (item.kind === "squishy" ? SQUISHY_PRODUCTS : VENDING_PRODUCTS)[item.product]
+      (item.kind === "squishy" ? SQUISHY_PRODUCTS : FOOD_PRODUCTS)[item.product]
     )
       inventory.slots[i] = { kind: item.kind, product: item.product };
   }
@@ -83,6 +83,13 @@ export function selectSlot(inventory, index) {
   inventory.equipped =
     index === 0 && (inventory.selected !== 0 || !inventory.equipped);
   inventory.selected = index;
+}
+export function collectFridgeDrink(inventory, index) {
+  if (!Number.isInteger(index) || !FRIDGE_PRODUCTS[index]) return "Choose a valid drink.";
+  const slot = freeSlot(inventory);
+  if (slot < 0) return "Your five inventory slots are full.";
+  inventory.slots[slot] = { kind: "food", product: VENDING_PRODUCTS.length + index };
+  return null;
 }
 export function equipForMatch(inventory) {
   inventory.selected = 0;

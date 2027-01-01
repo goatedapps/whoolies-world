@@ -32,6 +32,11 @@ import {
   REAR_STADIUM_SEATS,
   VENDING,
   VENDING_PRODUCTS,
+  FOOD_PRODUCTS,
+  FRIDGE_PRODUCTS,
+  isDrinkProduct,
+  DORM_FRIDGE_SIZE,
+  dormFridgePosition,
   SQUISHY_PRODUCTS,
   vendingProducts,
   vendingProductImage,
@@ -548,6 +553,34 @@ function vendingMachine(parent, machine) {
   };
 }
 
+function buildDormFridge(scene, dorm) {
+  const group = new T.Group();
+  const position = dormFridgePosition(dorm);
+  const { width: depth, depth: width } = DORM_FRIDGE_SIZE;
+  group.position.set(position.x, 0, position.z);
+  group.rotation.y = -Math.PI / 2;
+  scene.add(group);
+  const height = 3.1, front = depth / 2;
+  textureBox(group, 0, height / 2, -front + 0.09, width, height, 0.18, "metal", "#d9e3e5");
+  for (const side of [-1, 1]) textureBox(group, side * (width / 2 - 0.10), height / 2, 0, 0.2, height, depth, "metal", "#e2e9eb");
+  textureBox(group, 0, 0.15, 0, width, 0.3, depth, "metal", "#bcc9cf");
+  textureBox(group, 0, height - 0.12, 0, width, 0.24, depth, "metal", "#e7edef");
+  box(group, 0, 1.48, 0, width - 0.25, 0.11, depth - 0.18, "#d7e1e2");
+  for (const shelf of [0.3, 1.55]) for (let i = 0; i < FRIDGE_PRODUCTS.length; i++) {
+    const bottle = new T.Mesh(new T.PlaneGeometry(0.42, 1.13), new T.MeshBasicMaterial({ map: bitmap(vendingProductImage(FRIDGE_PRODUCTS[i], "food")), transparent: true, alphaTest: 0.02 }));
+    bottle.position.set(i === 0 ? -0.45 : 0.45, shelf + 0.56, front - 0.22);
+    group.add(bottle);
+  }
+  for (const side of [-1, 1]) box(group, side * (width / 2 - 0.10), height / 2, front, 0.2, height, 0.13, "#91a7b0");
+  const glass = new T.Mesh(new T.PlaneGeometry(width - 0.33, height - 0.53), new T.MeshPhysicalMaterial({ color: "#d6eff4", transparent: true, opacity: 0.16, roughness: 0.09, side: T.DoubleSide, depthWrite: false }));
+  glass.position.set(0, height / 2, front + 0.025);
+  group.add(glass);
+  softBox(group, width / 2 - 0.17, 1.65, front + 0.14, 0.11, 0.86, 0.19, "#6d8b94");
+  box(group, 0, height - 0.19, front + 0.07, width - 0.35, 0.08, 0.12, "#ecffff");
+  group.userData.dormIndex = dorm.index;
+  return group;
+}
+
 function buildIslandVillage(scene) {
   for (const [x1, z1, x2, z2] of [
     [-90, -80, 90, -80],
@@ -569,6 +602,7 @@ function buildIslandVillage(scene) {
   flat(scene, 0, 133, 105, 4.5, "#d7d0ad", 0.025);
   const dormLabels = [];
   const fish = [];
+  const fridges = [];
   for (const dorm of DORMS) {
     const { x, z, bedX, bedZ } = dorm,
       front = z - 10,
@@ -722,6 +756,7 @@ function buildIslandVillage(scene) {
     );
     pottedPlant(scene, x + 6.3, z - 6.8);
     pottedPlant(scene, x - 6.3, z + 6.8);
+    fridges.push(buildDormFridge(scene, dorm));
     textureBox(scene, x - 5.6, 0.95, z - 3.4, 3.1, 1.9, 1.1, "oak", "#d1b7a0");
     const books = new T.Mesh(
       new T.PlaneGeometry(2.9, 1.75),
@@ -931,6 +966,7 @@ function buildIslandVillage(scene) {
   }
   for (const x of [-57, -24, 24, 57]) tree(scene, x, 95, 0.9);
   return {
+    fridges,
     dispense: (machine, product) => vending[machine]?.dispense(product),
     update(dt) {
       vending.forEach((machine) => machine.update(dt));
@@ -2402,6 +2438,7 @@ export function createAvatar(scene, appearance, name, team) {
     new T.MeshBasicMaterial({
       map: bitmap("./products/water.jpg"),
       side: T.DoubleSide,
+      transparent: true,
     }),
   );
   productLabel.rotation.y = Math.PI;
@@ -2560,8 +2597,9 @@ export function createAvatar(scene, appearance, name, team) {
         arms[1].rotation.x = 0.8 + Math.sin((p.petUntil - now) * 0.009) * 0.35;
       } else if ((p.eatingUntil || 0) > now && (p.eatingStart || 0) <= now) {
         racket.visible = false;
-        const product = VENDING_PRODUCTS[p.eatingProduct] ? p.eatingProduct : 0;
-        const drink = product < 3;
+        const product = FOOD_PRODUCTS[p.eatingProduct] ? p.eatingProduct : 0;
+        const drink = isDrinkProduct(product);
+        const fridgeDrink = product >= VENDING_PRODUCTS.length;
         const progress = T.MathUtils.clamp(
           (now - p.eatingStart) / Math.max(1, p.eatingUntil - p.eatingStart),
           0,
@@ -2571,8 +2609,9 @@ export function createAvatar(scene, appearance, name, team) {
         if (displayedProduct !== product) {
           displayedProduct = product;
           productLabel.material.map = bitmap(
-            `./products/${VENDING_PRODUCTS[product].asset}.jpg`,
+            vendingProductImage(FOOD_PRODUCTS[product], "food"),
           );
+          productLabel.scale.set(fridgeDrink ? 0.7 : 1, fridgeDrink ? 1.65 : 1, 1);
           packet.material = material(
             [
               "#90b9d7",
@@ -2592,7 +2631,7 @@ export function createAvatar(scene, appearance, name, team) {
         }
         snack.visible = true;
         packet.visible = !drink;
-        bottle.visible = cap.visible = drink;
+        bottle.visible = cap.visible = drink && !fridgeDrink;
         snack.rotation.x = -0.75 - lift * 0.35;
         arms[1].rotation.x = 1.03 + 1.23 * lift;
         arms[1].rotation.z = -0.34 - 0.24 * lift;

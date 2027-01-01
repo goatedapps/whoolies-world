@@ -12,8 +12,10 @@ import {
   nearVending,
   VENDING,
   clearOfVending,
+  dormFridgePosition,
+  nearbyDormFridge,
 } from "../public/campus.js";
-import { LAP, lanePosition, laneRadii, advanceLane, createRaceNPCs, updateRaceNPCs } from "../public/race.js";
+import { LAP, lanePosition, laneRadii, advanceLane, createRaceNPCs, updateRaceNPCs, startRaceOnMovement } from "../public/race.js";
 import { COURSE_LENGTH } from "../public/obstacles.js";
 import { COURTS } from "../public/match.js";
 import { actorObstacles, constrainSolidMove } from "../public/collision.js";
@@ -35,6 +37,17 @@ test("dorms have accessible doorways and separate beds", () => {
     assert.equal(nearOwnBed(dorm.bedX, dorm.bedZ, (dorm.index + 1) % 4), false);
   }
   assert.equal(nearVending(-5, 42), true);
+});
+
+test("dorm fridges are approachable from the front and solid", () => {
+  for (const dorm of DORMS) {
+    const fridge = dormFridgePosition(dorm);
+    assert.equal(nearbyDormFridge(fridge.x - 2.5, fridge.z).index, dorm.index);
+    assert.equal(nearbyDormFridge(fridge.x + 2, fridge.z), undefined);
+    const approach = constrainCampusMove(fridge.x - 4, fridge.z, fridge.x - 2.5, fridge.z);
+    assert.equal(approach.x, fridge.x - 2.5);
+    assert.ok(constrainCampusMove(approach.x, approach.z, fridge.x, fridge.z).x < fridge.x - 0.8);
+  }
 });
 
 test("solid furniture, vending machines and players stop the player crossing them", () => {
@@ -128,4 +141,12 @@ test("three solo NPC racers occupy free lanes and finish both courses", () => {
     assert.ok(npcs.every(npc => npc.finished && !npc.moving && (kind === "track" ? npc.angle === LAP : npc.distance === COURSE_LENGTH)));
     if (kind === "obstacle") assert.ok(airborne && climbing);
   }
+});
+
+test("solo race countdown cannot start NPCs before the player moves", () => {
+  const race = { motionStartedAt: null };
+  assert.equal(startRaceOnMovement(race, 0.1, 900, 1000), null);
+  assert.equal(startRaceOnMovement(race, 0, 4000, 1000), null);
+  assert.equal(startRaceOnMovement(race, 0.1, 4500, 1000), 4500);
+  assert.equal(startRaceOnMovement(race, 5, 5000, 1000), 4500);
 });

@@ -326,6 +326,15 @@
       <canvas id="slimeCanvas" class="slime-canvas" aria-label="Interactive slime" tabindex="0"></canvas>
       <button id="resetSlime" class="primary full">Reset slime</button>
     </aside>
+    <aside id="fridgePanel" class="panel fridge-panel" role="dialog" aria-labelledby="fridgeTitle" hidden>
+      <div class="menu-head">
+        <h2 id="fridgeTitle">Dorm fridge</h2>
+        <button id="closeFridge" class="icon" aria-label="Close fridge">×</button>
+      </div>
+      <p>Choose a cold drink to store in your inventory.</p>
+      <div id="fridgeChoices" class="fridge-choices"></div>
+      <p id="fridgeStatus" role="status"></p>
+    </aside>
     <aside id="petPanel" class="panel pet-panel" hidden>
       <div class="menu-head">
         <h2 id="petPanelTitle">Your pet</h2>

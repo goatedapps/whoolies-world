@@ -12,12 +12,16 @@ import {
   equipForMatch,
   refreshAllowance,
   vendingPrice,
+  collectFridgeDrink,
 } from "../public/inventory.js";
 import {
   beginConsumption,
   normalizeStamina,
   recharge,
   SQUISHY_PRODUCTS,
+  FOOD_PRODUCTS,
+  VENDING_PRODUCTS,
+  isDrinkProduct,
 } from "../public/campus.js";
 
 test("five slots preserve the racket, and vending requires a credit card", () => {
@@ -124,4 +128,23 @@ test("both interactive slimes are reusable squishy purchases", () => {
   assert.match(buyItem(bag, 7, "squishy"), /\$8/);
   assert.equal(bag.balance, 7);
   assert.deepEqual(normalizeInventory(JSON.parse(JSON.stringify(bag))).slots.slice(2, 4), [{kind: "squishy", product: 7}, {kind: "squishy", product: 8}]);
+});
+
+test("fridge drinks occupy inventory slots, require no payment, and drink normally", () => {
+  const bag = normalizeInventory();
+  dropCard(bag, 0, 0);
+  assert.equal(collectFridgeDrink(bag, 0), null);
+  assert.equal(collectFridgeDrink(bag, 1), null);
+  assert.equal(bag.balance, 100);
+  assert.equal(collectFridgeDrink(bag, 2), "Choose a valid drink.");
+  assert.match(buyItem(bag, VENDING_PRODUCTS.length), /valid product/);
+  const restored = normalizeInventory(JSON.parse(JSON.stringify(bag)));
+  for (const index of [1, 2]) {
+    const product = takeFood(restored, index);
+    assert.ok(isDrinkProduct(product));
+    assert.ok(FOOD_PRODUCTS[product].imageExtension === "png");
+    const player = {};
+    beginConsumption(player, product, 1000);
+    assert.equal(player.eatingProduct, product);
+  }
 });
