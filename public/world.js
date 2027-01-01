@@ -39,6 +39,7 @@ import {
   PLAYGROUND,
   petBedPosition,
   clearOfVending,
+  STADIUM_WALLS,
 } from "./campus.js";
 import { PET_BREEDS, PET_COLORS } from "./pets.js";
 
@@ -1508,6 +1509,44 @@ function buildAdventurePlayground(scene) {
   }
   return { swingSeats, roundabout, extras };
 }
+function stadiumWindowWall(scene, wall, glassMaterial) {
+  const group = new T.Group();
+  const length = wall.max - wall.min;
+  const center = (wall.min + wall.max) / 2;
+  if (wall.axis === "x") {
+    group.position.set(wall.at, 0, center);
+    group.rotation.y = Math.PI / 2;
+  } else group.position.set(center, 0, wall.at);
+  scene.add(group);
+  const count = Math.ceil(length / 12);
+  const bay = length / count;
+  const bottom = 1.05, top = 7.15, roof = 19;
+  const opening = top - bottom;
+  const middle = (top + bottom) / 2;
+  const frame = "#315466", wallColor = "#6d8d97";
+  const pieces = [
+    [0, bottom / 2, 0, length, bottom, 0.8, wallColor],
+    [0, (top + roof) / 2, 0, length, roof - top, 0.8, wallColor],
+    [0, bottom, 0, length, 0.18, 0.96, frame],
+    [0, top, 0, length, 0.18, 0.96, frame],
+  ];
+  for (let i = 0; i <= count; i++) {
+    const x = -length / 2 + bay * i;
+    pieces.push([x, middle, 0, 0.75, opening, 0.8, wallColor]);
+    pieces.push([x, roof / 2, 0, 0.22, roof, 0.98, frame]);
+  }
+  const paneGeometry = new T.PlaneGeometry(bay - 0.75, opening);
+  for (let i = 0; i < count; i++) {
+    const x = -length / 2 + bay * (i + 0.5);
+    const pane = new T.Mesh(paneGeometry, glassMaterial);
+    pane.position.set(x, middle, 0);
+    group.add(pane);
+    pieces.push([x, middle, 0, 0.14, opening, 0.32, frame]);
+    pieces.push([x, 4.1, 0, bay - 0.75, 0.14, 0.32, frame]);
+  }
+  instancedCubes(group, pieces);
+}
+
 export function buildWorld(scene) {
   scene.userData.forest = { trunks: [], leaves: [] };
   const sky = new T.Color("#b4ddd7");
@@ -1760,19 +1799,9 @@ export function buildWorld(scene) {
     crowdMesh.instanceMatrix.needsUpdate = true;
     if (cheerTime >= duration) cheerTime = -1;
   }
-  for (const x of [cx - 34, cx + 34]) {
-    box(scene, x, 6, -48, 0.8, 12, 40, "#6d8d97");
-    if (x < cx) box(scene, x, 6, 48, 0.8, 12, 40, "#6d8d97");
-    else {
-      box(scene, x, 6, 54.5, 0.8, 12, 27, "#6d8d97");
-      box(scene, x, 10, 34.5, 0.8, 4, 13, "#6d8d97");
-    }
-    box(scene, x, 6, 0, 0.8, 12, 46, "#6d8d97");
-    for (const z of [-25, 25]) box(scene, x, 6, z, 0.8, 12, 5.2, "#6d8d97");
-    for (let z = -65; z <= 65; z += 13)
-      if (x < cx || z < 28 || z > 41) box(scene, x, 10, z, 1.2, 20, 1.2, "#315466");
-  }
-  box(scene, cx, 6, -69, 68, 12, 0.8, "#6c8a98");
+  const stadiumGlass = new T.MeshPhysicalMaterial({ color: "#c8e5ef", transparent: true, opacity: 0.12, roughness: 0.1, depthWrite: false, side: T.DoubleSide });
+  for (const wall of STADIUM_WALLS) stadiumWindowWall(scene, wall, stadiumGlass);
+  box(scene, cx + 34, 13.5, 34.5, 0.8, 11, 13, "#6d8d97");
   surface(scene, cx, -53, 65, 30, "oak", 0.075, "#e5d2b4", 4);
   for (const side of [-1, 1]) {
     for (const z of [-47, -60]) {
@@ -1821,7 +1850,6 @@ export function buildWorld(scene) {
   surface(scene, cx - 16, -52, 10, 11, "patterned-rug", 0.11, "#d6ddec", 6);
   surface(scene, cx + 16, -52, 10, 11, "patterned-rug", 0.11, "#d6ddec", 6);
 
-  box(scene, cx, 6, 69, 68, 12, 0.8, "#638592");
   for (const x of [cx - 31, cx + 31])
     box(scene, x, 18, 0, 4, 1.2, 139, "#31566a");
   for (let z = -65; z <= 65; z += 13) {

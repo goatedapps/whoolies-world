@@ -146,6 +146,18 @@ test("a beginner coach sometimes misses an incoming shot", (t) => {
   assert.equal(match.scores[0], 1);
 });
 
+test("finals NPCs miss slightly more often than advanced practice NPCs", (t) => {
+  t.mock.method(Math, "random", () => 0.09);
+  for (const finals of [false, true]) {
+    const { match, players } = fixture();
+    match.finals = finals;
+    players[1].npc = true;
+    assert.ok(swing(match, players[0], players));
+    updateAI(match, 0.05, players, "advanced");
+    assert.equal(match.shuttle.aiMiss[players[1].id], finals);
+  }
+});
+
 test("a smash requires three successful contacts and consumes the charge", () => {
   const { match, players } = fixture();
   const p = players[0];

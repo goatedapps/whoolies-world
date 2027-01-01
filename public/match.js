@@ -343,8 +343,9 @@ export function updateMatch(match, dt, players) {
 
 export function updateAI(match, dt, players, level = "intermediate") {
   if (match.phase === "countdown") return;
+  const finals = match.finals && level === "advanced";
   const speed =
-    { beginner: 5.0, intermediate: 7.6, advanced: 10.0 }[level] || 7.6;
+    { beginner: 5.0, intermediate: 7.6, advanced: finals ? 9.5 : 10.0 }[level] || 7.6;
   const shuttle = match.shuttle;
   for (const p of players.filter((p) => p.npc)) {
     const teammates = players.filter((t) => t.team === p.team);
@@ -363,7 +364,7 @@ export function updateAI(match, dt, players, level = "intermediate") {
       shuttle.aiMiss ??= {};
       if (shuttle.aiMiss[p.id] === undefined) {
         const missRate =
-          { beginner: 0.32, intermediate: 0.14, advanced: 0.07 }[level] || 0.14;
+          { beginner: 0.32, intermediate: 0.14, advanced: finals ? 0.11 : 0.07 }[level] || 0.14;
         shuttle.aiMiss[p.id] =
           Math.random() < Math.min(0.9, missRate + (shuttle.smash ? 0.32 : 0));
       }
@@ -411,7 +412,7 @@ export function updateAI(match, dt, players, level = "intermediate") {
           p.id === match.servingId))
     ) {
       const delay =
-        level === "beginner" ? 0.72 : level === "advanced" ? 0.28 : 0.45;
+        level === "beginner" ? 0.72 : level === "advanced" ? (finals ? 0.32 : 0.28) : 0.45;
       if (incoming && shuttle.aiMiss?.[p.id]) {
         if (
           shuttle.elapsed > shuttle.duration * 0.7 &&

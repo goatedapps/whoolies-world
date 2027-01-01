@@ -26,7 +26,7 @@ import {
   advanceCourse,
   isClimbing,
 } from "./public/obstacles.js";
-import { LAP, lanePosition } from "./public/race.js";
+import { LAP, lanePosition, createRaceNPCs, updateRaceNPCs } from "./public/race.js";
 import { PET_BREEDS, PET_COLORS } from "./public/pets.js";
 import {
   normalizeInventory,
@@ -794,15 +794,16 @@ wss.on("connection", (ws) => {
       if (roster(room).some((p) => p.resting))
         return error("All players must be awake before racing.");
       const kind = m.kind === "obstacle" ? "obstacle" : "track";
+      const humans = [...room.players.values()].filter(p => !p.npc);
       room.race = {
         kind,
         progress: {},
         id: randomBytes(6).toString("hex"),
         startsAt: Date.now() + 4000,
         results: [],
+        npcs: humans.length === 1 ? createRaceNPCs(kind) : [],
         lanes: Object.fromEntries(
-          [...room.players.values()]
-            .filter((p) => !p.npc)
+          humans
             .slice(0, kind === "obstacle" ? COURSE_LANES : 8)
             .map((p, i) => [p.id, i]),
         ),
@@ -905,6 +906,7 @@ setInterval(() => {
       );
       settleMatch(room);
     }
+    if (room.race?.npcs?.length) updateRaceNPCs(room.race.kind, room.race.npcs, room.race.results, 0.05, (Date.now() - room.race.startsAt) / 1000);
     broadcast(room);
   }
 }, 50).unref();

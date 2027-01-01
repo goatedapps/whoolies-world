@@ -80,6 +80,13 @@ export function beginConsumption(player, index, now = Date.now()) {
   player.petUntil = 0;
 }
 export const GATE = { z: 80, halfWidth: 6.5 };
+export const STADIUM_WALLS = [
+  { axis: "x", at: -77, min: -69, max: 69 },
+  { axis: "x", at: -9, min: -69, max: 28 },
+  { axis: "x", at: -9, min: 41, max: 69 },
+  { axis: "z", at: -69, min: -77, max: -9 },
+  { axis: "z", at: 69, min: -77, max: -9 },
+];
 
 const walls = [
   { axis: "x", at: -90, min: -80, max: 80 },
@@ -207,15 +214,7 @@ for (const dorm of DORMS) {
     { axis: "z", at: front, min: dorm.x + 2.1, max: right },
   );
 }
-walls.push(
-  { axis: "x", at: -77, min: -69, max: 69 },
-  { axis: "x", at: -9, min: -69, max: 28 },
-  { axis: "x", at: -9, min: 41, max: 69 },
-);
-walls.push(
-  { axis: "z", at: -69, min: -77, max: -9 },
-  { axis: "z", at: 69, min: -77, max: -9 },
-);
+walls.push(...STADIUM_WALLS);
 
 export function constrainCampusMove(x, z, nextX, nextZ, actors = []) {
   const target = {

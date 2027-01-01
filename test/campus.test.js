@@ -13,7 +13,8 @@ import {
   VENDING,
   clearOfVending,
 } from "../public/campus.js";
-import { LAP, lanePosition, laneRadii, advanceLane } from "../public/race.js";
+import { LAP, lanePosition, laneRadii, advanceLane, createRaceNPCs, updateRaceNPCs } from "../public/race.js";
+import { COURSE_LENGTH } from "../public/obstacles.js";
 import { COURTS } from "../public/match.js";
 import { actorObstacles, constrainSolidMove } from "../public/collision.js";
 
@@ -105,4 +106,26 @@ test("stadium opens toward the central walkway and lounge has a side entrance", 
   assert.equal(constrainCampusMove(-13.5, -35, -13.5, -39).z, -39);
   assert.ok(constrainCampusMove(-43, -35, -43, -39).z > -37);
   assert.equal(constrainCampusMove(-43, -40, -43, -43).z, -43);
+  assert.ok(constrainCampusMove(-74, -48, -80, -48).x > -77);
+  assert.ok(constrainCampusMove(-43, -66, -43, -72).z > -69);
+  assert.ok(constrainCampusMove(-12, 57, -6, 57).x < -9);
+});
+
+test("three solo NPC racers occupy free lanes and finish both courses", () => {
+  for (const kind of ["track", "obstacle"]) {
+    const npcs = createRaceNPCs(kind, 0), results = [];
+    assert.deepEqual(npcs.map(npc => npc.lane), [1, 2, 3]);
+    updateRaceNPCs(kind, npcs, results, 0.05, -1);
+    assert.ok(npcs.every(npc => npc.angle === 0 && npc.distance === 0));
+    let airborne = false, climbing = false;
+    for (let tick = 1; tick <= 800; tick++) {
+      updateRaceNPCs(kind, npcs, results, 0.05, tick * 0.05);
+      airborne ||= npcs.some(npc => npc.y > (npc.groundY || 0) + 0.1);
+      climbing ||= npcs.some(npc => npc.climbing);
+    }
+    assert.equal(results.length, 3);
+    assert.ok(results.every((result, i) => i === 0 || results[i - 1].time <= result.time));
+    assert.ok(npcs.every(npc => npc.finished && !npc.moving && (kind === "track" ? npc.angle === LAP : npc.distance === COURSE_LENGTH)));
+    if (kind === "obstacle") assert.ok(airborne && climbing);
+  }
 });

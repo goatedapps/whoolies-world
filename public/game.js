@@ -39,7 +39,7 @@ import {
   isClimbing,
   courseInstruction,
 } from "./obstacles.js";
-import { LAP, lanePosition, advanceLane } from "./race.js";
+import { LAP, lanePosition, advanceLane, createRaceNPCs, updateRaceNPCs } from "./race.js";
 import {
   CAMPUS_BOUNDS,
   MAX_ENERGY,
@@ -370,6 +370,7 @@ let bot = coachMorgan,
   socket = null,
   connected = false;
 const remoteModels = new Map();
+const raceNPCModels = new Map();
 let cameraDistance = 8.4;
 let running = false;
 let idleSwing = null;
@@ -472,6 +473,7 @@ function connect() {
     connected = false;
     pendingPurchase = null;
     if (room) {
+      if (race?.id) cancelRace();
       room = null;
       passengerOf = null; passengerVehicle = null; shipPending = false;
       if (ride?.shared) ride = null;
@@ -489,6 +491,7 @@ function connect() {
     if (data.type === "hello") clientId = data.id;
     if (data.type === "error") { shipPending = false; notice(data.message); }
     if (data.type === "left") {
+      if (race?.id) cancelRace();
       pendingPurchase = null;
       room = null;
       passengerOf = null; passengerVehicle = null; shipPending = false;
@@ -1643,6 +1646,8 @@ function message(text, type) {
 }
 function answer(question) {
   const q = question.toLowerCase();
+  if (/cartwheel/.test(q))
+    return touchDevice ? "Tap Cartwheel while exploring on foot." : "Press V while exploring on foot to do a cartwheel. During badminton, V is your smash.";
   if (/stamina|tired|rest|dorm|sleep|vending|snack|drink/.test(q))
     return `Running, jumping and playing use energy. Rest in your dorm or eat a snack to recover 40% energy.`;
   if (/smash|charged/.test(q))
@@ -2000,7 +2005,10 @@ document.addEventListener("keydown", (event) => {
   }
   if (code === "KeyE" && !event.repeat && !activeMatch()) interact();
   if (code === "Enter" && !event.repeat) interact();
-  if (code === "KeyV" && !event.repeat) doHit(true);
+  if (code === "KeyV" && !event.repeat) {
+    if (activeMatch() && activeMatch().phase !== "finished") doHit(true);
+    else startCartwheel();
+  }
 });
 document.addEventListener("keyup", (event) => keys.delete(controlCode(event)));
 window.addEventListener("blur", () => {
@@ -2226,6 +2234,7 @@ function startRace(kind = "track") {
   beginRace(3000, null, 0, kind);
 }
 function beginRace(countdown, id = null, lane = 0, kind = "track") {
+  clearRaceNPCs();
   mountVehicle(null); passengerOf = null; passengerVehicle = null;
   closePanels();
   if (solo?.phase === "finished") stopSolo();
@@ -2239,6 +2248,8 @@ function beginRace(countdown, id = null, lane = 0, kind = "track") {
     angle: 0,
     distance: 0,
     jumpY: 0,
+    npcs: id ? [] : createRaceNPCs(kind, lane),
+    results: [],
     start: performance.now() + Math.max(0, countdown),
   };
   $("raceTitle").textContent =
@@ -2249,6 +2260,7 @@ function beginRace(countdown, id = null, lane = 0, kind = "track") {
   marker.visible = false;
 }
 function cancelRace() {
+  clearRaceNPCs();
   player.climbing = false;
   if (race?.kind === "obstacle" && !race.finished) {
     const start = coursePosition(race.lane, 0);
@@ -2257,6 +2269,23 @@ function cancelRace() {
   race = null;
   show("raceHud", false);
   marker.visible = false;
+}
+function clearRaceNPCs() {
+  for (const model of raceNPCModels.values()) model.remove();
+  raceNPCModels.clear();
+}
+function renderRaceNPCs(dt) {
+  const npcs = room?.race?.npcs || race?.npcs || [];
+  const ids = new Set(npcs.map(npc => npc.id));
+  for (const [id, model] of raceNPCModels) {
+    if (ids.has(id)) continue;
+    model.remove();
+    raceNPCModels.delete(id);
+  }
+  for (const npc of npcs) {
+    if (!raceNPCModels.has(npc.id)) raceNPCModels.set(npc.id, createAvatar(scene, npc.avatar, npc.name));
+    raceNPCModels.get(npc.id).update(npc, dt, Date.now());
+  }
 }
 $("serveAction").onclick = () => doHit();
 $("raceToggle").onclick = () => startRace("track");
@@ -2277,9 +2306,17 @@ function renderRaceResults(results) {
     list.append(row);
   }
 }
-function updateRace(now) {
-  if (!race || race.finished) return;
+function recordSoloRaceResult(elapsed) {
+  if (race.id) return;
+  race.results.push({ id: player.id, name: appearance.name, time: elapsed });
+  race.results.sort((a, b) => a.time - b.time);
+  renderRaceResults(race.results);
+}
+function updateRace(now, dt) {
+  if (!race) return;
   const elapsed = (now - race.start) / 1000;
+  if (!race.id && updateRaceNPCs(race.kind, race.npcs, race.results, dt, elapsed)) renderRaceResults(race.results);
+  if (race.finished) return;
   if (elapsed < 0) {
     $("raceTime").textContent = Math.ceil(-elapsed);
     return;
@@ -2314,6 +2351,7 @@ function updateRace(now) {
         send("race", { id: race.id, time: elapsed, distance: race.distance });
       }
       race.finished = true;
+      recordSoloRaceResult(elapsed);
       $("raceProgress").textContent = `Finished · Best ${best.toFixed(2)}s`;
       notice(`Obstacle course complete! ${elapsed.toFixed(2)} seconds.`);
     }
@@ -2331,6 +2369,7 @@ function updateRace(now) {
     if (room && race.id)
       send("race", { id: race.id, time: elapsed, angle: race.angle });
     race.finished = true;
+    recordSoloRaceResult(elapsed);
     marker.visible = false;
     $("raceProgress").textContent =
       `Finished · Best ${Math.min(old ?? elapsed, elapsed).toFixed(2)}s`;
@@ -2631,7 +2670,7 @@ function updateHud(match) {
   }
   let hint = touchDevice
     ? "Use the joystick to move"
-    : "WASD to move · E to interact · Q for transport";
+    : "WASD to move · E to interact · Q for transport · V for cartwheel";
   show(
     "serveAction",
     Boolean(match?.phase === "serve" && match.servingId === player.id),
@@ -2919,7 +2958,8 @@ function animate(now) {
     shuttle.position.set(s.x, s.y, s.z);
     shuttle.rotation.x = s.lastTeam === 0 ? -0.5 : 0.5;
   }
-  updateRace(now);
+  updateRace(now, dt);
+  renderRaceNPCs(dt);
   updateRest(now);
   world.update(dt);
   updateCamera(dt);
